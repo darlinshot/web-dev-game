@@ -1,30 +1,17 @@
-import "../style.css"
+import "../style.css";
+import { mountGame } from "./game/mountGame";
 
-import * as three from 'three'
-
-const scene = new three.Scene()
-
-const cam = new three.PerspectiveCamera(70, window.innerWidth/window.innerHeight, 0.1, 1000)
-
-const renderer = new three.WebGLRenderer({
-    canvas: document.querySelector("#bg"),
-})
-renderer.setPixelRatio(window.devicePixelRatio)
-renderer.setSize(window.innerWidth, window.innerHeight)
-cam.position.setZ(30)
-
-renderer.render(scene, cam)
-
-const geometry = new three.TorusGeometry(10, 5, 16, 48)
-const mat = new three.MeshBasicMaterial( { color: 0xFF6347, wireframe: true })
-const torus = new three.Mesh(geometry, mat)
-
-scene.add(torus)
-
-function animate() {
-    requestAnimationFrame(animate)
-
-    renderer.render(scene, cam)
+const container = document.querySelector<HTMLElement>("#app");
+if (!container) {
+  throw new Error("Missing #app container for game mount.");
 }
 
-animate()
+// Mount the demo game on the main page for now (no routing/menu integration yet).
+const dispose = mountGame(container);
+
+// Support Vite HMR so the renderer/canvas/listeners don't leak during dev.
+if (import.meta.hot) {
+  import.meta.hot.dispose(() => {
+    dispose();
+  });
+}
