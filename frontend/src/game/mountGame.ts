@@ -1,25 +1,25 @@
-import { SceneTree } from "./core/SceneTree";
-import { buildTestLevel } from "./levels/TestLevel";
+import { createGameSession } from "./GameSession";
+import type { GameSession } from "./GameSession";
 
 /**
  * Mount the demo game into a DOM container and return a teardown function.
  *
- * Used by the vanilla entrypoint; React code can call the same logic inside
- * useEffect. The returned function is safe to call during hot-reload/unmount.
+ * Kept as a thin compatibility wrapper for non-React entry points. React code
+ * should use `createGameSession` through `GameCanvas` instead.
  */
 export function mountGame(container: HTMLElement): () => void {
-  const tree = new SceneTree(container);
-  buildTestLevel(tree);
-  tree.start();
+  const session = createGameSession(container);
+  session.start();
 
-  // Expose for quick manual leak checks in the browser console.
-  (window as unknown as { __gameTree?: SceneTree }).__gameTree = tree;
+  const globalWindow = window as unknown as { __gameSession?: GameSession };
+  if (import.meta.env.DEV) {
+    globalWindow.__gameSession = session;
+  }
 
   return () => {
-    const w = window as unknown as { __gameTree?: SceneTree };
-    if (w.__gameTree === tree) {
-      delete w.__gameTree;
+    if (import.meta.env.DEV && globalWindow.__gameSession === session) {
+      delete globalWindow.__gameSession;
     }
-    tree.dispose();
+    session.dispose();
   };
 }

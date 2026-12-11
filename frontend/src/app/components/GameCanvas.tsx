@@ -1,0 +1,81 @@
+import { useEffect, useRef, useState } from "react";
+import { createGameSession } from "../../game/GameSession";
+import type { GameSession } from "../../game/GameSession";
+import type { Translator } from "../i18n";
+import { MenuButton } from "./MenuButton";
+
+export interface GameCanvasProps {
+  t: Translator;
+  onSessionReady: (session: GameSession | null) => void;
+  onExit: () => void;
+}
+
+/**
+ * Owns the WebGL container and the engine session lifetime.
+ *
+ * The effect has a stable dependency list, so React re-renders (language,
+ * pause state) never recreate the renderer. StrictMode's mount/unmount cycle
+ * is handled by the idempotent session disposal on cleanup.
+ */
+export function GameCanvas({ t, onSessionReady, onExit }: GameCanvasProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [failed, setFailed] = useState(false);
+
+  // Keep the latest callback without making it an effect dependency. If a
+  // parent passes an inline callback, React re-renders must not recreate the
+  // renderer/session.
+  const onSessionReadyRef = useRef(onSessionReady);
+  useEffect(() => {
+    onSessionReadyRef.current = onSessionReady;
+  }, [onSessionReady]);
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+
+    let session: GameSession | null = null;
+    setFailed(false);
+
+    try {
+      session = createGameSession(container);
+      session.start();
+      onSessionReadyRef.current(session);
+    } catch (error) {
+      console.error("NIGHT SHIFT: failed to start the Three.js renderer.", error);
+      // If the level was built but start() failed, don't keep a live context.
+      session?.dispose();
+      session = null;
+      setFailed(true);
+      onSessionReadyRef.current(null);
+    }
+
+    return () => {
+      onSessionReadyRef.current(null);
+      try {
+        session?.dispose();
+      } catch (error) {
+        console.error("NIGHT SHIFT: failed to dispose the game session.", error);
+      }
+      // Defensive guard: never leave an orphan canvas in the container.
+      container.querySelectorAll("canvas").forEach((canvas) => canvas.remove());
+    };
+    // The callback is read through a ref, so it must not re-run this effect.
+  }, []);
+
+  return (
+    <div className="game-canvas" ref={containerRef}>
+      {failed && (
+        <div className="runtime-error" role="alert">
+          <div className="runtime-error__panel">
+            <p className="eyebrow">{t("app.prototype")}</p>
+            <h1>{t("error.title")}</h1>
+            <p>{t("error.body")}</p>
+            <MenuButton variant="primary" onClick={onExit}>
+              {t("error.back")}
+            </MenuButton>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

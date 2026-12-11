@@ -1,0 +1,179 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { GameSession } from "../../game/GameSession";
+import type { Translator } from "../i18n";
+import type { AppSettings } from "../settings";
+import { GameCanvas } from "../components/GameCanvas";
+import { MenuButton } from "../components/MenuButton";
+import { SettingsForm } from "../components/SettingsForm";
+
+type PauseView = "none" | "pause" | "settings";
+
+export interface GameScreenProps {
+  t: Translator;
+  settings: AppSettings;
+  onSettingsChange: (patch: Partial<AppSettings>) => void;
+  onExit: () => void;
+}
+
+/** Game screen: canvas, placeholder HUD and pause/settings overlays. */
+export function GameScreen({
+  t,
+  settings,
+  onSettingsChange,
+  onExit,
+}: GameScreenProps) {
+  const sessionRef = useRef<GameSession | null>(null);
+  const [ready, setReady] = useState(false);
+  const [view, setView] = useState<PauseView>("none");
+
+  const handleSessionReady = useCallback((session: GameSession | null): void => {
+    sessionRef.current = session;
+    setReady(session !== null);
+  }, []);
+
+  const pauseGame = useCallback((): void => {
+    if (!sessionRef.current) return;
+    sessionRef.current.pause();
+    setView("pause");
+  }, []);
+
+  const resumeGame = useCallback((): void => {
+    sessionRef.current?.resume();
+    setView("none");
+  }, []);
+
+  const openSettings = useCallback((): void => {
+    setView("settings");
+  }, []);
+
+  const backToPause = useCallback((): void => {
+    setView("pause");
+  }, []);
+
+  const exitToMenu = useCallback((): void => {
+    setView("none");
+    onExit();
+  }, [onExit]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.code !== "Escape" || event.repeat) return;
+      event.preventDefault();
+
+      setView((current) => {
+        if (current === "none") {
+          if (!sessionRef.current) return current;
+          sessionRef.current.pause();
+          return "pause";
+        }
+        if (current === "pause") {
+          sessionRef.current?.resume();
+          return "none";
+        }
+        // Settings opened from the pause menu returns to the pause menu.
+        return "pause";
+      });
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
+
+  return (
+    <section className="game-screen">
+      <GameCanvas
+        t={t}
+        onSessionReady={handleSessionReady}
+        onExit={exitToMenu}
+      />
+
+      <div className="hud" aria-hidden={view !== "none"}>
+        <div className="hud__top">
+          <div className="hud__night">
+            <span className="hud__signal" aria-hidden="true" />
+            {t("game.night")}
+          </div>
+          <button
+            type="button"
+            className="hud__pause"
+            onClick={pauseGame}
+            disabled={!ready || view !== "none"}
+          >
+            {t("game.pause")}
+          </button>
+        </div>
+
+        <div className="hud__objective">
+          <span className="hud__label">{t("game.objectiveLabel")}</span>
+          <p>{t("game.objective")}</p>
+        </div>
+
+        <div className="hud__foot">
+          <span>{t("game.controls")}</span>
+          <span>{t("game.engineDemo")}</span>
+        </div>
+      </div>
+
+      {view !== "none" && (
+        <div
+          className="overlay"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={view === "pause" ? "pause-title" : "pause-settings-title"}
+        >
+          <div
+            className={
+              view === "settings"
+                ? "pause-panel pause-panel--settings"
+                : "pause-panel"
+            }
+          >
+            {view === "pause" ? (
+              <>
+                <p className="eyebrow">{t("pause.eyebrow")}</p>
+                <h1 id="pause-title" className="pause-title">
+                  {t("pause.title")}
+                </h1>
+                <p className="pause-subtitle">{t("pause.subtitle")}</p>
+
+                <div className="button-stack">
+                  <MenuButton variant="primary" block autoFocus onClick={resumeGame}>
+                    {t("pause.resume")}
+                  </MenuButton>
+                  <MenuButton block onClick={openSettings}>
+                    {t("pause.settings")}
+                  </MenuButton>
+                  <MenuButton variant="ghost" block onClick={exitToMenu}>
+                    {t("pause.menu")}
+                  </MenuButton>
+                </div>
+
+                <p className="pause-hint">{t("pause.hint")}</p>
+              </>
+            ) : (
+              <>
+                <div className="panel-head">
+                  <div>
+                    <p className="eyebrow">{t("pause.title")}</p>
+                    <h1 id="pause-settings-title" className="pause-title pause-title--small">
+                      {t("settings.title")}
+                    </h1>
+                  </div>
+                  <MenuButton variant="ghost" onClick={backToPause}>
+                    {t("settings.back")}
+                  </MenuButton>
+                </div>
+
+                <SettingsForm
+                  t={t}
+                  settings={settings}
+                  onChange={onSettingsChange}
+                />
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

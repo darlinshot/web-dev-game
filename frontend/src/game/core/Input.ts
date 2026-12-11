@@ -171,6 +171,8 @@ export class Input {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    // Don't leave the page in pointer lock after the game canvas is torn down.
+    this.exitPointerLock();
     window.removeEventListener("keydown", this.onKeyDown);
     window.removeEventListener("keyup", this.onKeyUp);
     window.removeEventListener("blur", this.onBlur);
