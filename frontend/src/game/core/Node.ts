@@ -225,7 +225,7 @@ export class Node {
       tree._registerGroup(group, this);
     }
     this.onEnter();
-    this.entered.emit();
+    this.entered.fire();
 
     // Snapshot in case onEnter mutates children.
     const children = this._children.slice();
@@ -247,7 +247,7 @@ export class Node {
     if (this._readyCalled || !this.tree) return;
     this._readyCalled = true;
     this.onReady();
-    this.ready.emit();
+    this.ready.fire();
   }
 
   /**
@@ -299,7 +299,7 @@ export class Node {
     this.onExit();
     this.tree = null;
     this._readyCalled = false;
-    this.exited.emit();
+    this.exited.fire();
   }
 
   // --- Destruction ---
@@ -352,11 +352,11 @@ export class Node {
       this.onExit();
       this.tree = null;
       this._readyCalled = false;
-      this.exited.emit();
+      this.exited.fire();
     }
 
     this.onDispose();
-    this.destroyed.emit(this);
+    this.destroyed.fire(this);
 
     // Release listeners to avoid retaining closures after teardown.
     this.entered.clear();

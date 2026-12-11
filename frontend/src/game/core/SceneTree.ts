@@ -191,7 +191,7 @@ export class SceneTree {
     const height = Math.max(1, Math.floor(this.container.clientHeight));
     this.renderer.setSize(width, height, false);
     // Camera aspect is updated by CameraNode via the resized signal.
-    this.resized.emit(width, height);
+    this.resized.fire(width, height);
   }
 
   /**
