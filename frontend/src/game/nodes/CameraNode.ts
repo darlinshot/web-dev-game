@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { Node3D } from "../core/Node3D";
+import type { Connection } from "../core/Signal";
 
 export interface CameraNodeOptions {
   fov?: number;
@@ -15,6 +16,7 @@ export interface CameraNodeOptions {
  */
 export class CameraNode extends Node3D {
   readonly camera: THREE.PerspectiveCamera;
+  private resizeConnection: Connection<[number, number]> | null = null;
   private readonly onResized = (width: number, height: number): void => {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
@@ -40,7 +42,8 @@ export class CameraNode extends Node3D {
   protected override onEnter(): void {
     super.onEnter();
     if (!this.tree) return;
-    this.tree.resized.connect(this.onResized);
+    this.resizeConnection?.disconnect();
+    this.resizeConnection = this.tree.resized.connect(this.onResized);
     // If nothing else claimed the camera, this node becomes current.
     if (!this.tree.activeCamera) {
       this.makeCurrent();
@@ -51,8 +54,9 @@ export class CameraNode extends Node3D {
   }
 
   protected override onExit(): void {
+    this.resizeConnection?.disconnect();
+    this.resizeConnection = null;
     if (this.tree) {
-      this.tree.resized.disconnect(this.onResized);
       if (this.tree.activeCamera === this) {
         this.tree.activeCamera = null;
       }

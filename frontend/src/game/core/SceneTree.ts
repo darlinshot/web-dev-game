@@ -216,7 +216,7 @@ export class SceneTree {
     this.groups.clear();
     this.activeCamera = null;
     this.input.dispose();
-    this.resized.clear();
+    this.resized.disconnectAll();
 
     this.renderer.renderLists.dispose();
     this.renderer.dispose();

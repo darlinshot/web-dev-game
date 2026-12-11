@@ -359,10 +359,10 @@ export class Node {
     this.destroyed.fire(this);
 
     // Release listeners to avoid retaining closures after teardown.
-    this.entered.clear();
-    this.ready.clear();
-    this.exited.clear();
-    this.destroyed.clear();
+    this.entered.disconnectAll();
+    this.ready.disconnectAll();
+    this.exited.disconnectAll();
+    this.destroyed.disconnectAll();
   }
 
   private _ensureUniqueName(name: string, child: Node): string {
