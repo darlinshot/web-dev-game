@@ -3,8 +3,8 @@ import { Signal } from "./Signal"
 export class Node {
     // Properties
     name: string
-    parent: Node | null = null
 
+    private _parent: Node | null = null
     private _children: Node[] = []
     private _destroyed: boolean = false
 
@@ -16,15 +16,38 @@ export class Node {
     readonly childAdded = new Signal<[child: Node]>()
 
     // Functions
-    addChild(child: Node): void {
+    get parent(): Node | null {
+        return this._parent
+    }
+
+    set parent(node: Node | null) {
+        /*
+
+        If setting new parent to same parent, ignore
+        If new parent exists, remove node from its old parent, add new node as child to new parent
+        If new parent doesn't exist, remove node from its old parent 
+
+        */
+        
+        if (node === this._parent) return
+
+        if (node) {
+            node.addChild(this)
+        } else {
+            this._parent?.removeChild(this)
+        }
+    }
+
+    private addChild(child: Node): void {
         this.assertNotDestroyed()
+        child.assertNotDestroyed()
 
         if (child === this ) {
             throw new Error(`Cannot assign node "${child.name} as a child of self "${this.name}.`)
         }
 
-        if (child.isDescendantOf(this)) {
-            throw new Error(`Cannot assign descendant "${child.name} as a child of "${this.name}.`)
+        if (this.isDescendantOf(child)) {
+            throw new Error(`Cannot assign ancestor Node "${child.name}" as a child of its descendant Node "${this.name}.`)
         }
 
         if (child.parent) {
@@ -37,7 +60,7 @@ export class Node {
         this.childAdded.fire(child)
     }
 
-    removeChild(child: Node): void {
+    private removeChild(child: Node): void {
         this.assertNotDestroyed()
 
         const index = this._children.indexOf(child)
@@ -65,7 +88,7 @@ export class Node {
     }
 
     destroy(): void {
-        this.assertNotDestroyed()
+        if (this._destroyed) return
 
         const children = [...this._children]
         for (const child of children) {
