@@ -68,13 +68,13 @@ export function buildTestLevel(tree: SceneTree): void {
   root.addChild(character);
 
   const camera = new CameraNode("FollowCamera", { fov: 60, near: 0.1, far: 200 });
-  camera.position.set(0, 5, 10);
-  // FollowTarget lerps the camera behind the character and looks at it.
+  // First-person: the camera follows the player position without a
+  // lookAtTarget; yaw/pitch come from CameraNode's mouse look.
   camera.addChild(
     new FollowTarget("FollowTarget", character, {
-      offset: new THREE.Vector3(0, 5, 8),
+      offset: new THREE.Vector3(0, 0, 0),
       sharpness: 4,
-      lookAtTarget: character,
+      lookAtTarget: null,
     }),
   );
   root.addChild(camera);

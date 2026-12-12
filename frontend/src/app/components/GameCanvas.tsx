@@ -39,6 +39,8 @@ export function GameCanvas({ t, onSessionReady, onExit }: GameCanvasProps) {
     try {
       session = createGameSession(container);
       session.start();
+      // Enter pointer lock so mouse look works (Input already owns the lock).
+      session.tree.input.requestPointerLock();
       onSessionReadyRef.current(session);
     } catch (error) {
       console.error("NIGHT SHIFT: failed to start the Three.js renderer.", error);

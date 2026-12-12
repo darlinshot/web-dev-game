@@ -2,6 +2,12 @@ import * as THREE from "three";
 import { Node3D } from "../core/Node3D";
 import type { Connection } from "../core/Signal";
 
+const MAX_PITCH = 1.55;
+
+function clampPitch(value: number): number {
+  return Math.min(MAX_PITCH, Math.max(-MAX_PITCH, value));
+}
+
 export interface CameraNodeOptions {
   fov?: number;
   near?: number;
@@ -17,6 +23,8 @@ export interface CameraNodeOptions {
 export class CameraNode extends Node3D {
   readonly camera: THREE.PerspectiveCamera;
   private resizeConnection: Connection<[number, number]> | null = null;
+  private yaw = 0;
+  private pitch = 0;
   private readonly onResized = (width: number, height: number): void => {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
@@ -31,12 +39,23 @@ export class CameraNode extends Node3D {
     );
     super(name, camera);
     this.camera = camera;
+    this.camera.rotation.order = "YXZ";
   }
 
   /** Make this camera the one the SceneTree renders with. */
   makeCurrent(): void {
     if (!this.tree) return;
     this.tree.activeCamera = this;
+  }
+
+  protected override onUpdate(_dt: number): void {
+    const input = this.tree?.input;
+    if (!input) return;
+    const delta = input.mouseDelta;
+    if (delta.x === 0 && delta.y === 0) return;
+    this.yaw += delta.x * 0.002;
+    this.pitch = clampPitch(this.pitch - delta.y * 0.002);
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
   }
 
   protected override onEnter(): void {
