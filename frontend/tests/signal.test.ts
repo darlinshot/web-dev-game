@@ -236,3 +236,49 @@ test("once is not re-entered by a nested fire", () => {
 
   assert.equal(calls, 1);
 });
+
+test("destroy disconnects all listeners and the signal remains reusable", () => {
+  const signal = new Signal();
+  const calls: string[] = [];
+
+  const first = signal.connect(() => calls.push("first"));
+  const second = signal.connect(() => calls.push("second"));
+
+  signal.destroy();
+
+  assert.equal(first.connected, false);
+  assert.equal(second.connected, false);
+  assert.equal(calls.length, 0);
+
+  // destroy() aliases disconnectAll(), so calling it twice must not throw.
+  assert.doesNotThrow(() => signal.destroy());
+
+  // The signal stays reusable after destroy().
+  const third = signal.connect(() => calls.push("third"));
+  signal.fire();
+
+  assert.deepEqual(calls, ["third"]);
+  assert.equal(third.connected, true);
+});
+
+test("a throwing listener does not stop the remaining listeners", () => {
+  const signal = new Signal();
+  const calls: string[] = [];
+  const originalError = console.error;
+  console.error = () => {};
+
+  try {
+    // Newest-first: the throwing listener runs before the survivor.
+    signal.connect(() => calls.push("survivor"));
+    signal.connect(() => {
+      calls.push("thrower");
+      throw new Error("boom");
+    });
+
+    signal.fire();
+  } finally {
+    console.error = originalError;
+  }
+
+  assert.deepEqual(calls, ["thrower", "survivor"]);
+});
