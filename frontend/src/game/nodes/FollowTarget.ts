@@ -7,6 +7,8 @@ export interface FollowTargetOptions {
   offset?: THREE.Vector3;
   /** Smoothing factor per second (higher = snappier). */
   sharpness?: number;
+  /** Snap to the target each frame instead of smoothing (use for first-person eyes). */
+  snap?: boolean;
   /** If set, the follower looks at this target each frame. */
   lookAtTarget?: Node3D | null;
 }
@@ -21,6 +23,7 @@ export class FollowTarget extends Node {
   target: Node3D | null;
   offset: THREE.Vector3;
   sharpness: number;
+  snap: boolean;
   lookAtTarget: Node3D | null;
   private warned = false;
   private readonly tmpTargetPos = new THREE.Vector3();
@@ -31,7 +34,9 @@ export class FollowTarget extends Node {
     this.target = target;
     this.offset = options.offset?.clone() ?? new THREE.Vector3(0, 5, 8);
     this.sharpness = options.sharpness ?? 5;
-    this.lookAtTarget = options.lookAtTarget ?? target;
+    this.snap = options.snap ?? false;
+    // Explicit `null` disables look-at; only `undefined` falls back to target.
+    this.lookAtTarget = options.lookAtTarget === undefined ? target : options.lookAtTarget;
   }
 
   protected override onUpdate(dt: number): void {
@@ -48,9 +53,13 @@ export class FollowTarget extends Node {
     this.target.getWorldPosition(this.tmpTargetPos);
     this.tmpDesired.copy(this.tmpTargetPos).add(this.offset);
 
-    // Frame-rate-independent exponential smoothing.
-    const t = 1 - Math.exp(-this.sharpness * dt);
-    parent.position.lerp(this.tmpDesired, t);
+    if (this.snap) {
+      parent.position.copy(this.tmpDesired);
+    } else {
+      // Frame-rate-independent exponential smoothing.
+      const t = 1 - Math.exp(-this.sharpness * dt);
+      parent.position.lerp(this.tmpDesired, t);
+    }
 
     if (this.lookAtTarget && !this.lookAtTarget.isDestroyed) {
       this.lookAtTarget.getWorldPosition(this.tmpTargetPos);

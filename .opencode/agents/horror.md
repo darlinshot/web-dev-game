@@ -72,11 +72,16 @@ seeded RNG. Do not invent a second AI framework.
 - Do not modify unrelated project files.
 - Keep state authoritative in engine nodes/systems, not in React or DOM.
 - Keep TypeScript strict. No new dependencies.
-- Preserve the `GameSession` and `SceneTree` boundaries.
+- Preserve the `GameSession` and `SceneTree` boundaries. React handles UI only;
+  the engine owns all AI, gameplay logic, and runtime state. Do not add a
+  general-purpose game-state synchronization layer.
+- **Do not edit `processing.md`.** The Main Agent is its sole owner. Return your
+  progress information to the Main Agent instead.
 
 ## Deliverable
 
 Report: behavior contract or state machine, telegraph/counterplay design,
-files to change, pacing risks, and validation commands. When you implement,
-list changed files and real test results (`bun run typecheck`,
-`bun run typecheck:test`, `bun run test`, `bun run build`).
+files to change, pacing risks, the exact skills you read and used, and
+validation commands. When you implement, list changed files and real test
+results (`bun run typecheck`, `bun run typecheck:test`, `bun run test`,
+`bun run build`).

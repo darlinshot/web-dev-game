@@ -32,6 +32,11 @@ gameplay, React Three Fiber.
   not the final art direction.
 - Gameplay systems, AI, audio playback, and story content are **not** wired yet.
 - Volume controls persist but are **UI-only** until audio exists.
+- **Current milestone:** M0 (Signal baseline) is complete. M1.1 (Input &
+  Character) is next: input intents (`interact`, `sprint`, `hide`, `cancel`),
+  basic movement/collision, camera/pointer-lock review, and tests. Full
+  interaction systems, interactable objects, objective progression, monster AI,
+  and the PS1 art pass are out of scope for M1.1.
 
 ## 2. Architecture map
 
@@ -51,7 +56,7 @@ frontend/
         SettingsScreen.tsx
         GameScreen.tsx        HUD, pause, settings overlay, Esc handling
     game/
-      GameSession.ts          start / pause / resume / dispose boundary
+      GameSession.ts          start/pause/resume/pointer-lock/dispose boundary
       mountGame.ts            non-React compatibility wrapper
       core/
         SceneTree.ts          renderer, scene, loop, resize, input, disposal
@@ -68,9 +73,23 @@ Ownership rules:
 
 - `SceneTree` owns the renderer, scene, loop, input, resize, and teardown.
 - `Node` owns its subtree and lifecycle.
-- `GameSession` is the **only** React-facing engine API.
-- `GameCanvas` is the **only** React component allowed to create/dispose it.
-- React owns UI state; Three.js owns world state. Do not duplicate either.
+- `GameSession` is the **only** React-facing engine API and the controlled
+  lifecycle boundary: `start`, `pause`, `resume`, `requestPointerLock`,
+  `dispose`, and read-only state getters.
+- `GameCanvas` is the **only** React component allowed to create/dispose a
+  session.
+- React handles **UI only**: menus, settings, HUD presentation, pause menu,
+  language, and overlays.
+- Three.js owns **all game logic and runtime state**: scene, camera, input,
+  character, collision, interaction, monster AI, objectives, and gameplay state.
+- React must never access `SceneTree`, `Input`, engine nodes, or Three.js
+  objects directly. Use `GameSession` methods only.
+- **No general-purpose game-state synchronization** from Three.js to React.
+  Specific, opt-in UI events or coarse snapshots are allowed only when genuinely
+  necessary; keep gameplay state inside Three.js and do not mirror it or poll it
+  every frame.
+- Do not expose internal engine state unnecessarily. React owns UI state;
+  Three.js owns world state; do not duplicate either.
 
 ## 3. Mandatory rules
 
@@ -101,6 +120,13 @@ Ownership rules:
 10. **Report honestly.** State what changed, what was run, what passed, and what
     could not be verified. Never claim a browser test passed without executing
     it.
+11. **Respect multi-agent ownership.** The Main Agent owns architecture,
+    integration, the `GameSession` contract, `processing.md`, and final review.
+    Subagents stay inside their assigned layer, read this file and the assigned
+    skills, report before editing, and return changed files plus actual test
+    results. Subagents send progress information to the Main Agent instead of
+    editing `processing.md`. Never let two agents edit the same file
+    concurrently; ask the Main Agent before any architecture-level change.
 
 ## 4. PS1 visual direction (binding)
 
@@ -158,6 +184,28 @@ Rules:
 - Skills are guidance, not permission to add scope. Product constraints below
   always apply.
 
+### Mandatory skills usage
+
+- Inspect `.opencode/skills/` and read the actual `SKILL.md` for every skill you
+  use before working. A description is not a substitute for reading it.
+- The Main Agent assigns the smallest relevant skill set per task; load one or
+  two, not all.
+- Do not invent skills or claim a skill was used without reading it.
+- Report the exact skills read and used in the final report and to the Main
+  Agent for the progress entry.
+- Do not modify or replace skill files without approval.
+
+### M1.1 skill assignment
+
+- Gameplay: `web-gameplay-systems` + `threejs-game-architecture`.
+- Three.js: `threejs-game-architecture`.
+- Horror: `web-gameplay-systems` (design review only).
+- QA: `browser-game-testing`.
+- Main Agent: the architecture skills it actually needs.
+- `react-threejs-integration` only when the `GameSession`/`GameCanvas` boundary
+  changes.
+- `retro-ps1-graphics` is not used for M1.1 (no art pass in this milestone).
+
 ## 6. Development workflow
 
 1. **Inspect.** Read this file, the owning source files, and any relevant prompt.
@@ -170,6 +218,10 @@ Rules:
 5. **Browser-verify.** Exercise the affected path through real input; check
    console, canvas count, WebGL, pause/resume, resize, and persistence.
 6. **Report.** Lead with the result; list files, commands, evidence, and risks.
+7. **Track progress.** The Main Agent updates root `processing.md` after each
+   task with the milestone, changes, files, status, tests and actual results,
+   issues, and next steps. Append; never delete or rewrite history. Subagents
+   return this information to the Main Agent and do not edit `processing.md`.
 
 ### Commands
 
@@ -233,7 +285,10 @@ A change is complete when:
 - [ ] dispose/remount, pause/resume, and resize still behave when touched;
 - [ ] EN/VI and persisted settings still work when touched;
 - [ ] the final report lists changed files, commands, evidence, and residual
-      risks.
+      risks;
+- [ ] the exact skills read and used are reported;
+- [ ] the Main Agent has updated `processing.md` with actual results (subagents
+      return this information instead of editing it).
 
 ## 9. Precedence and maintenance
 

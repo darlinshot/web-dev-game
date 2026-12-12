@@ -48,9 +48,17 @@ export class CameraNode extends Node3D {
     this.tree.activeCamera = this;
   }
 
+  /**
+   * Current view yaw in radians (rotation around Y). Read-only so movement
+   * systems can align with the camera without controlling it.
+   */
+  get heading(): number {
+    return this.yaw;
+  }
+
   protected override onUpdate(_dt: number): void {
     const input = this.tree?.input;
-    if (!input) return;
+    if (!input || !input.pointerLocked) return;
     const delta = input.mouseDelta;
     if (delta.x === 0 && delta.y === 0) return;
     this.yaw += delta.x * 0.002;

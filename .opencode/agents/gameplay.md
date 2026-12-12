@@ -64,11 +64,17 @@ engine lifecycle. Route those concerns to the Three.js or React layers.
 - Route randomness through one seeded RNG.
 - Respect the hard scope: Story Mode only, exactly 5 nights, Good/Bad endings,
   one main monster, no leaderboard/CCTV/phone/money systems.
-- Preserve the `GameSession`/`GameCanvas` boundary.
+- Preserve the `GameSession`/`GameCanvas` boundary. React handles UI only; the
+  Three.js engine owns all gameplay logic and runtime state. Do not add a
+  general-purpose game-state synchronization layer or move gameplay into React.
+- **Do not edit `processing.md`.** The Main Agent is its sole owner. Return your
+  progress information (milestone, changes, files, status, tests, issues, next
+  steps) to the Main Agent instead.
 
 ## Deliverable
 
-Report: findings, proposed contract/state machine, files to change, risks, and
-the validation commands to run (`bun run typecheck`, `bun run typecheck:test`,
-`bun run test`, `bun run build`). When you do implement, list changed files and
-actual test results. Never claim a test ran unless it did.
+Report: findings, proposed contract/state machine, files to change, risks, the
+exact skills you read and used, and the validation commands to run
+(`bun run typecheck`, `bun run typecheck:test`, `bun run test`,
+`bun run build`). When you do implement, list changed files and actual test
+results. Never claim a test ran unless it did.

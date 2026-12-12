@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { SceneTree } from "../core/SceneTree";
+import { CollisionWorld } from "../collision/CollisionWorld";
 import { CameraNode } from "../nodes/CameraNode";
 import { Character } from "../nodes/Character";
 import { FollowTarget } from "../nodes/FollowTarget";
@@ -8,10 +9,14 @@ import { MeshNode } from "../nodes/MeshNode";
 import { Skybox } from "../nodes/Skybox";
 import { Spin } from "../nodes/Spin";
 
+/** First-person eye height above the character origin. */
+const EYE_HEIGHT = 1.75;
+const PLAYER_RADIUS = 0.35;
+
 /**
  * Builds a small demo level that exercises the node system:
- * skybox, lights, a ground, a spinning cube, a controllable character,
- * and a camera that smoothly follows the character.
+ * skybox, lights, a ground, static obstacles, a controllable character,
+ * and a first-person camera that tracks the character.
  */
 export function buildTestLevel(tree: SceneTree): void {
   const root = tree.root;
@@ -51,29 +56,58 @@ export function buildTestLevel(tree: SceneTree): void {
   ground.name = "Ground";
   root.addChild(ground);
 
+  // Static XZ collision shared by the player. Add every solid prop here.
+  const collision = new CollisionWorld();
+
+  const addStaticBox = (
+    name: string,
+    position: [number, number, number],
+    size: [number, number, number],
+    color: number,
+  ): void => {
+    const mesh = MeshNode.box(size, color, { castShadow: true, receiveShadow: true });
+    mesh.name = name;
+    mesh.position.set(position[0], position[1], position[2]);
+    root.addChild(mesh);
+    collision.addBox(position[0], position[2], size[0], size[2]);
+  };
+
+  // Perimeter walls keep the player inside the greybox play area.
+  addStaticBox("WallNorth", [0, 1.5, -9], [18, 3, 0.5], 0x5f6459);
+  addStaticBox("WallSouth", [0, 1.5, 9], [18, 3, 0.5], 0x5f6459);
+  addStaticBox("WallWest", [-9, 1.5, 0], [0.5, 3, 18], 0x5f6459);
+  addStaticBox("WallEast", [9, 1.5, 0], [0.5, 3, 18], 0x5f6459);
+
+  addStaticBox("Pillar", [3, 1, -2], [1, 2, 1], 0x8aa0b8);
+  addStaticBox("Crate", [-4, 0.75, 1], [1.5, 1.5, 1.5], 0x9a7b4f);
+
   const cube = MeshNode.box(1.5, 0xff7a59, { castShadow: true, receiveShadow: true });
   cube.name = "SpinningCube";
   cube.position.set(-3, 1.2, 0);
   cube.addChild(new Spin("Spin", "y", 1.5));
   root.addChild(cube);
+  collision.addBox(-3, 0, 1.5, 1.5);
 
-  // A second static prop to make lighting/shadows readable.
-  const pillar = MeshNode.box([1, 2, 1], 0x8aa0b8, { castShadow: true, receiveShadow: true });
-  pillar.name = "Pillar";
-  pillar.position.set(3, 1, -2);
-  root.addChild(pillar);
-
-  const character = new Character("Player", { speed: 5, color: 0x4cc9f0 });
+  const character = new Character("Player", {
+    speed: 5,
+    sprintMultiplier: 1.6,
+    color: 0x4cc9f0,
+    radius: PLAYER_RADIUS,
+  });
+  character.collision = collision;
   character.position.set(0, 0, 2);
   root.addChild(character);
 
   const camera = new CameraNode("FollowCamera", { fov: 60, near: 0.1, far: 200 });
-  // First-person: the camera follows the player position without a
-  // lookAtTarget; yaw/pitch come from CameraNode's mouse look.
+  // First-person movement follows the camera yaw; the camera itself only
+  // reads mouse look while pointer-locked.
+  character.headingSource = () => camera.heading;
+  // First-person: snap the eye to the player position plus eye height. Yaw and
+  // pitch still come from CameraNode's pointer-lock mouse look.
   camera.addChild(
     new FollowTarget("FollowTarget", character, {
-      offset: new THREE.Vector3(0, 0, 0),
-      sharpness: 4,
+      offset: new THREE.Vector3(0, EYE_HEIGHT, 0),
+      snap: true,
       lookAtTarget: null,
     }),
   );

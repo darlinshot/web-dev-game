@@ -10,8 +10,6 @@ import { buildTestLevel } from "./levels/TestLevel";
  * it hard for UI state changes to accidentally rebuild the renderer.
  */
 export interface GameSession {
-  /** The underlying engine tree (exposed for debugging/tools). */
-  readonly tree: SceneTree;
   readonly paused: boolean;
   readonly disposed: boolean;
   /** Start the render/update loop. Idempotent. */
@@ -20,6 +18,8 @@ export interface GameSession {
   pause(): void;
   /** Resume simulation after a pause. */
   resume(): void;
+  /** Request pointer lock so first-person mouse look works. */
+  requestPointerLock(): void;
   /** Stop the loop and release every engine-owned resource. Idempotent. */
   dispose(): void;
 }
@@ -45,7 +45,6 @@ export function createGameSession(
   let disposed = false;
 
   return {
-    tree,
     get paused() {
       return tree.paused;
     },
@@ -64,6 +63,13 @@ export function createGameSession(
     resume(): void {
       if (disposed) return;
       tree.paused = false;
+      // Resume is triggered by a user gesture (button/key), so re-acquiring
+      // pointer lock here restores mouse look after the pause menu.
+      tree.input.requestPointerLock();
+    },
+    requestPointerLock(): void {
+      if (disposed) return;
+      tree.input.requestPointerLock();
     },
     dispose(): void {
       if (disposed) return;

@@ -1,28 +1,56 @@
 import * as THREE from "three";
 import { Node3D } from "../core/Node3D";
 import { MeshNode } from "./MeshNode";
+import { PlayerInput } from "../input/PlayerInput";
+import type { CollisionWorld } from "../collision/CollisionWorld";
 
 export interface CharacterOptions {
   speed?: number;
+  sprintMultiplier?: number;
   color?: THREE.ColorRepresentation;
+  /** Collision radius on the XZ plane. */
+  radius?: number;
 }
 
 /**
- * Simple controllable character.
+ * Simple first-person-capable character.
  *
- * Moves on the XZ plane using WASD/arrow keys and rotates to face movement
- * direction. No physics/collision is included; onFixedUpdate is where a
- * physics step or character controller would integrate later.
+ * Movement integrates on the fixed timestep so gameplay stays deterministic,
+ * reads intents through {@link PlayerInput}, and resolves static obstacles
+ * through an optional {@link CollisionWorld}. With a `headingSource`, movement
+ * is relative to the view and the body faces the view; otherwise movement is
+ * world-relative and the body faces the movement direction.
  */
 export class Character extends Node3D {
   speed: number;
+  sprintMultiplier: number;
   color: THREE.ColorRepresentation;
+  radius: number;
+  /** Optional static collision world (set by the level after construction). */
+  collision: CollisionWorld | null = null;
+  /**
+   * Optional view yaw provider (radians). When set, movement is relative to
+   * the view and the body faces the view instead of the movement direction.
+   */
+  headingSource: (() => number) | null = null;
+
   private visual: Node3D | null = null;
+  private playerInput: PlayerInput | null = null;
+  private readonly moveInput = new THREE.Vector2();
+  private readonly moveDelta = new THREE.Vector3();
+  private readonly lookTarget = new THREE.Vector3();
 
   constructor(name: string = "Character", options: CharacterOptions = {}) {
     super(name);
     this.speed = options.speed ?? 4;
+    this.sprintMultiplier = options.sprintMultiplier ?? 1.6;
     this.color = options.color ?? 0x4cc9f0;
+    this.radius = options.radius ?? 0.35;
+  }
+
+  /** Intent layer for gameplay systems (interact/hide/cancel land here later). */
+  get intents(): PlayerInput | null {
+    return this.playerInput;
   }
 
   /** Build the visual representation once the node is fully in the tree. */
@@ -65,33 +93,57 @@ export class Character extends Node3D {
     const nose = MeshNode.box([0.15, 0.15, 0.4], 0xffffff, { castShadow: true });
     nose.position.set(0, 1.0, 0.45);
     this.addChild(nose);
+
+    // The raw Input service exists once the node is in the tree.
+    if (this.tree) {
+      this.playerInput = new PlayerInput(this.tree.input);
+    }
   }
 
-  protected override onUpdate(dt: number): void {
-    const input = this.tree?.input;
+  protected override onFixedUpdate(dt: number): void {
+    const input = this.playerInput;
     if (!input) return;
 
-    // XZ plane: A/D or Left/Right = X, W/S or Up/Down = Z (forward is -Z).
-    const x =
-      input.getAxis("KeyA", "KeyD") + input.getAxis("ArrowLeft", "ArrowRight");
-    const z =
-      input.getAxis("KeyW", "KeyS") + input.getAxis("ArrowUp", "ArrowDown");
+    input.readMove(this.moveInput);
 
-    const move = new THREE.Vector3(x, 0, -z);
-    if (move.lengthSq() > 1) move.normalize();
-
-    if (move.lengthSq() > 0) {
-      move.multiplyScalar(this.speed * dt);
-      this.position.add(move);
-
-      // Face movement direction. Add a small offset to avoid zero-length lookAt.
-      const lookTarget = this.position.clone().add(new THREE.Vector3(move.x, 0, move.z));
-      this.lookAt(lookTarget);
+    // The body follows the view even while standing still.
+    const heading = this.headingSource ? this.headingSource() : undefined;
+    if (heading !== undefined) {
+      this.rotation.y = heading;
     }
 
-    // Physics/collision integration point:
-    // A fixed-step character controller (e.g. rapier/cannon) would apply
-    // forces/velocity in onFixedUpdate() and sync the visual transform here.
+    if (this.moveInput.x === 0 && this.moveInput.y === 0) return;
+
+    const sprinting = input.isActive("sprint");
+    const speed = sprinting ? this.speed * this.sprintMultiplier : this.speed;
+
+    // Movement is view-relative when a heading source exists (first person),
+    // otherwise world-relative with forward along -Z.
+    if (heading === undefined) {
+      this.moveDelta.set(this.moveInput.x, 0, -this.moveInput.y);
+    } else {
+      const sin = Math.sin(heading);
+      const cos = Math.cos(heading);
+      this.moveDelta.set(
+        this.moveInput.x * cos - this.moveInput.y * sin,
+        0,
+        -(this.moveInput.x * sin + this.moveInput.y * cos),
+      );
+    }
+    this.moveDelta.multiplyScalar(speed * dt);
+
+    if (this.collision) {
+      this.collision.resolve(this.position, this.radius, this.moveDelta);
+    } else {
+      this.position.add(this.moveDelta);
+    }
+
+    if (heading === undefined) {
+      // Face the intended movement direction so the visual reads correctly.
+      this.lookTarget.copy(this.position).add(this.moveDelta);
+      this.lookAt(this.lookTarget);
+    }
+
     void this.visual;
   }
 }

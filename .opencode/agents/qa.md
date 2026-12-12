@@ -76,9 +76,16 @@ change from a title screen or a static inspection alone.
 - Do not expose API keys, tokens, or secrets in reports.
 - If another agent owns the same file or a nearby change, report the overlap
   instead of editing.
+- Respect the React / Three.js ownership boundary when reviewing: React handles
+  UI only; the engine owns all game logic and runtime state; flag any
+  general-purpose game-state synchronization layer or direct React access to
+  `SceneTree`/engine nodes as a defect.
+- **Do not edit `processing.md`.** The Main Agent is its sole owner. Return your
+  progress information to the Main Agent instead.
 
 ## Report format
 
-Lead with the result. Include: scope and revision, commands run, URL/build,
-checks exercised and outcomes, console/network errors, canvas/WebGL evidence,
-what could not be tested, and residual risks.
+Lead with the result. Include: scope and revision, the exact skills you read and
+used, commands run, URL/build, checks exercised and outcomes, console/network
+errors, canvas/WebGL evidence, changed files with actual test results, what
+could not be tested, and residual risks.

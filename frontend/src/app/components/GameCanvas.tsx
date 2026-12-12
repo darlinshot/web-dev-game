@@ -34,13 +34,21 @@ export function GameCanvas({ t, onSessionReady, onExit }: GameCanvasProps) {
     if (!container) return;
 
     let session: GameSession | null = null;
+    let relock: (() => void) | null = null;
     setFailed(false);
 
     try {
       session = createGameSession(container);
       session.start();
-      // Enter pointer lock so mouse look works (Input already owns the lock).
-      session.tree.input.requestPointerLock();
+      // Enter pointer lock so mouse look works; the session owns the engine.
+      session.requestPointerLock();
+      // Browsers require a user gesture and may drop the lock (e.g. Esc), so
+      // clicking the playfield re-acquires it without touching engine internals.
+      const activeSession = session;
+      relock = (): void => {
+        if (!activeSession.paused) activeSession.requestPointerLock();
+      };
+      container.addEventListener("click", relock);
       onSessionReadyRef.current(session);
     } catch (error) {
       console.error("NIGHT SHIFT: failed to start the Three.js renderer.", error);
@@ -52,6 +60,7 @@ export function GameCanvas({ t, onSessionReady, onExit }: GameCanvasProps) {
     }
 
     return () => {
+      if (relock) container.removeEventListener("click", relock);
       onSessionReadyRef.current(null);
       try {
         session?.dispose();

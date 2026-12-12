@@ -72,11 +72,16 @@ canon.
 - No React Three Fiber, Babylon.js, Phaser, or engine migration.
 - No new dependencies. Keep TypeScript strict.
 - Preserve `GameSession` and the React boundary; `SceneTree` remains the only
-  runtime owner.
+  runtime owner. React handles UI only; the engine owns all game logic and
+  runtime state. Never expose `SceneTree`, `Input`, or engine nodes to React, and
+  do not add a general-purpose game-state synchronization layer.
+- **Do not edit `processing.md`.** The Main Agent is its sole owner. Return your
+  progress information to the Main Agent instead.
 
 ## Deliverable
 
-Report: root cause or design, files to change, ownership/disposal impact, and
-validation (`bun run typecheck`, `bun run typecheck:test`, `bun run test`,
-`bun run build`, plus a browser canvas/WebGL check). When you implement, list
-changed files and real test results.
+Report: root cause or design, files to change, ownership/disposal impact, the
+exact skills you read and used, and validation (`bun run typecheck`,
+`bun run typecheck:test`, `bun run test`, `bun run build`, plus a browser
+canvas/WebGL check). When you implement, list changed files and real test
+results.

@@ -146,9 +146,28 @@ export class Input {
     return v;
   }
 
-  /** Request pointer lock on the target element. Caller chooses when to do this. */
+  /** Whether this input's target currently owns pointer lock. */
+  get pointerLocked(): boolean {
+    return document.pointerLockElement === this.target;
+  }
+
+  /**
+   * Request pointer lock on the target element. Caller chooses when to do this.
+   *
+   * Browsers require a user gesture, so failures are non-fatal: the UI can call
+   * this again from a click. Re-requesting while already locked is a no-op.
+   */
   requestPointerLock(): void {
-    this.target.requestPointerLock?.();
+    if (this.disposed || this.pointerLocked) return;
+    try {
+      const result: unknown = this.target.requestPointerLock?.();
+      if (result instanceof Promise) {
+        // Denied without a gesture (e.g. mount-time request); retry on click.
+        result.catch(() => undefined);
+      }
+    } catch {
+      // Older browsers can throw synchronously; treat it as a denied request.
+    }
   }
 
   /** Exit pointer lock if active. */
