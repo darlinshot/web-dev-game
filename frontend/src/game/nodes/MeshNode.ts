@@ -88,5 +88,25 @@ export class MeshNode extends Node3D {
     }
   }
 
+  /**
+   * Create a capsule (cylinder with hemispherical ends) mesh.
+   * The node owns the generated geometry/material.
+   */
+  static capsule(
+    radius: number,
+    height: number,
+    capSegments: number = 4,
+    radialSegments: number = 12,
+    color: THREE.ColorRepresentation = 0xffffff,
+    options: Omit<MeshNodeOptions, "ownsResources"> = {},
+  ): MeshNode {
+    // Capsule = cylinder (height - 2*radius) + two hemispheres
+    // Three.js doesn't have a built-in CapsuleGeometry in older versions, so we compose it.
+    const cylinderHeight = Math.max(0, height - radius * 2);
+    const geometry = new THREE.CapsuleGeometry(radius, cylinderHeight, capSegments, radialSegments);
+    const material = new THREE.MeshStandardMaterial({ color });
+    return new MeshNode("Capsule", geometry, material, { ...options, ownsResources: true });
+  }
+
   // TODO: asset loader - add MeshNode.fromGLTF(...) / an AssetLoader node when glTF loading is needed.
 }

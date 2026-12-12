@@ -3,6 +3,7 @@ import { Node3D } from "../core/Node3D";
 import { MeshNode } from "./MeshNode";
 import { PlayerInput } from "../input/PlayerInput";
 import type { CollisionWorld } from "../collision/CollisionWorld";
+import type { InteractionSystem } from "./InteractionSystem";
 
 export interface CharacterOptions {
   speed?: number;
@@ -33,6 +34,8 @@ export class Character extends Node3D {
    * the view and the body faces the view instead of the movement direction.
    */
   headingSource: (() => number) | null = null;
+  /** Interaction system reference (set by level after construction). */
+  interactionSystem: InteractionSystem | null = null;
 
   private visual: Node3D | null = null;
   private playerInput: PlayerInput | null = null;
@@ -105,6 +108,11 @@ export class Character extends Node3D {
     if (!input) return;
 
     input.readMove(this.moveInput);
+
+    // Handle interact intent (edge-triggered: wasPressed, not isActive)
+    if (this.intents?.wasPressed("interact")) {
+      this.interactionSystem?.tryInteract();
+    }
 
     // The body follows the view even while standing still.
     const heading = this.headingSource ? this.headingSource() : undefined;

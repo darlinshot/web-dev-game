@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GameSession } from "../../game/GameSession";
+import type { ObjectiveSnapshot } from "../../game/objectives/objectiveTracker";
 import type { Translator } from "../i18n";
 import type { AppSettings } from "../settings";
 import { GameCanvas } from "../components/GameCanvas";
@@ -25,10 +26,16 @@ export function GameScreen({
   const sessionRef = useRef<GameSession | null>(null);
   const [ready, setReady] = useState(false);
   const [view, setView] = useState<PauseView>("none");
+  const [interactionHint, setInteractionHint] = useState<string | null>(null);
+  const [objectiveSnapshot, setObjectiveSnapshot] = useState<ObjectiveSnapshot | null>(null);
 
   const handleSessionReady = useCallback((session: GameSession | null): void => {
     sessionRef.current = session;
     setReady(session !== null);
+    if (session) {
+      session.setInteractionHintCallback(setInteractionHint);
+      session.setObjectiveCallback(setObjectiveSnapshot);
+    }
   }, []);
 
   const pauseGame = useCallback((): void => {
@@ -105,8 +112,33 @@ export function GameScreen({
 
         <div className="hud__objective">
           <span className="hud__label">{t("game.objectiveLabel")}</span>
-          <p>{t("game.objective")}</p>
+          {objectiveSnapshot ? (
+            <>
+              <p className="hud__objective-title">{objectiveSnapshot.currentTitle}</p>
+              {objectiveSnapshot.currentDetail && (
+                <p className="hud__objective-detail">{objectiveSnapshot.currentDetail}</p>
+              )}
+              {!objectiveSnapshot.allComplete && (
+                <div className="hud__objective-progress">
+                  <span>{t("game.objectiveProgress")} {objectiveSnapshot.currentProgress} / {objectiveSnapshot.currentRequired}</span>
+                  <span className="hud__objective-completed">{t("game.objectiveCompleted")} {objectiveSnapshot.completedCount} / {objectiveSnapshot.totalCount}</span>
+                </div>
+              )}
+              {objectiveSnapshot.allComplete && (
+                <p className="hud__objective-all-complete">{t("game.objectiveAllComplete")}</p>
+              )}
+            </>
+          ) : (
+            <p>{t("game.objective")}</p>
+          )}
         </div>
+
+        {interactionHint && (
+          <div className="hud__interaction" role="status" aria-live="polite">
+            <span className="hud__interaction-key">{t("game.interact")}</span>
+            <span className="hud__interaction-desc">{interactionHint}</span>
+          </div>
+        )}
 
         <div className="hud__foot">
           <span>{t("game.controls")}</span>

@@ -83,7 +83,33 @@ export class SceneTree {
 
     this.scene = new THREE.Scene();
 
-    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    let renderer: THREE.WebGLRenderer;
+    try {
+      console.log("NIGHT SHIFT: Creating WebGLRenderer with antialias...");
+      renderer = new THREE.WebGLRenderer({ 
+        antialias: true,
+        failIfMajorPerformanceCaveat: false,
+        powerPreference: "high-performance"
+      });
+      console.log("NIGHT SHIFT: WebGLRenderer created successfully");
+    } catch (e) {
+      console.error("NIGHT SHIFT: Failed to create WebGLRenderer (antialias):", e);
+      // Fallback: try without antialias
+      try {
+        console.log("NIGHT SHIFT: Trying fallback WebGLRenderer without antialias...");
+        renderer = new THREE.WebGLRenderer({ 
+          antialias: false,
+          failIfMajorPerformanceCaveat: false,
+          powerPreference: "high-performance"
+        });
+        console.log("NIGHT SHIFT: Fallback WebGLRenderer created successfully");
+      } catch (e2) {
+        console.error("NIGHT SHIFT: Failed to create WebGLRenderer (fallback):", e2);
+        throw e2;
+      }
+    }
+    this.renderer = renderer;
+    console.log("NIGHT SHIFT: WebGLRenderer assigned to SceneTree");
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
     // PCFSoftShadowMap was removed in recent Three.js releases.

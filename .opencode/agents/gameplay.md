@@ -1,7 +1,7 @@
 ---
 description: "Gameplay specialist for NIGHT SHIFT: player controller, movement, interaction, objectives, five-night progression, and game state. Read-only analysis by default; edits only when explicitly instructed."
 mode: subagent
-model: openrouter/recursive/flint-v1.1:free
+model: openrouter/meta/muse-ember-1.1:free
 permissions:
   - action: read
     resource: "*"

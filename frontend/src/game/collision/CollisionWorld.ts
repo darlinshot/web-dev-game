@@ -25,20 +25,38 @@ export interface CollisionDelta {
 
 export class CollisionWorld {
   private readonly boxes: CollisionBox[] = [];
+  private readonly _handleToBox = new Map<number, CollisionBox>();
+  private _nextHandle = 1;
 
   /**
    * Register a static box from its XZ center and XZ size. Y is ignored because
-   * M1.1 obstacles are walls/crates spanning the player's height.
+   * M1.1 needs basic walls/crates spanning the player's height.
+   * Returns a unique numeric handle that can be used with removeBox().
    */
-  addBox(centerX: number, centerZ: number, sizeX: number, sizeZ: number): void {
+  addBox(centerX: number, centerZ: number, sizeX: number, sizeZ: number): number {
     const halfX = Math.abs(sizeX) / 2;
     const halfZ = Math.abs(sizeZ) / 2;
-    this.boxes.push({
+    const box: CollisionBox = {
       minX: centerX - halfX,
       maxX: centerX + halfX,
       minZ: centerZ - halfZ,
       maxZ: centerZ + halfZ,
-    });
+    };
+    const handle = this._nextHandle++;
+    this.boxes.push(box);
+    this._handleToBox.set(handle, box);
+    return handle;
+  }
+
+  /** Remove the collider registered by the given handle. */
+  removeBox(handle: number): boolean {
+    const box = this._handleToBox.get(handle);
+    if (!box) return false;
+    const index = this.boxes.indexOf(box);
+    if (index === -1) return false;
+    this.boxes.splice(index, 1);
+    this._handleToBox.delete(handle);
+    return true;
   }
 
   /** Number of registered obstacles (useful for tests/diagnostics). */

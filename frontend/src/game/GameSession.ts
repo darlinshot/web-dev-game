@@ -1,6 +1,7 @@
 import { SceneTree } from "./core/SceneTree";
 import type { SceneTreeOptions } from "./core/SceneTree";
 import { buildTestLevel } from "./levels/TestLevel";
+import type { ObjectiveSnapshot } from "./objectives/objectiveTracker";
 
 /**
  * Explicit boundary between the React UI and the Three.js runtime.
@@ -20,6 +21,10 @@ export interface GameSession {
   resume(): void;
   /** Request pointer lock so first-person mouse look works. */
   requestPointerLock(): void;
+  /** Set callback for interaction hints (description string or null). */
+  setInteractionHintCallback(callback: (description: string | null) => void): void;
+  /** Set callback for objective snapshots. Replays the latest snapshot immediately upon registration. */
+  setObjectiveCallback(callback: (snapshot: ObjectiveSnapshot | null) => void): void;
   /** Stop the loop and release every engine-owned resource. Idempotent. */
   dispose(): void;
 }
@@ -33,16 +38,30 @@ export function createGameSession(
   container: HTMLElement,
   options: SceneTreeOptions = {},
 ): GameSession {
-  const tree = new SceneTree(container, options);
+  // Declare all variables at the top to avoid temporal dead zone issues
+  let disposed = false;
+  let hintCallback: (description: string | null) => void = () => {};
+  let objectiveCallback: (snapshot: ObjectiveSnapshot | null) => void = () => {};
+  let latestObjectiveSnapshot: ObjectiveSnapshot | null = null;
+
+  let tree: SceneTree | undefined;
   try {
-    buildTestLevel(tree);
+    tree = new SceneTree(container, options);
+    buildTestLevel(
+      tree,
+      (description) => {
+        hintCallback(description);
+      },
+      (snapshot) => {
+        latestObjectiveSnapshot = snapshot;
+        objectiveCallback(snapshot);
+      },
+    );
   } catch (error) {
     // Don't leave a canvas/WebGL context behind if level construction fails.
-    tree.dispose();
+    tree?.dispose();
     throw error;
   }
-
-  let disposed = false;
 
   return {
     get paused() {
@@ -70,6 +89,19 @@ export function createGameSession(
     requestPointerLock(): void {
       if (disposed) return;
       tree.input.requestPointerLock();
+    },
+    setInteractionHintCallback(callback: (description: string | null) => void): void {
+      if (disposed) return;
+      hintCallback = callback;
+    },
+    setObjectiveCallback(callback: (snapshot: ObjectiveSnapshot | null) => void): void {
+      if (disposed) return;
+      objectiveCallback = callback;
+      // Immediately replay the latest snapshot so the HUD is correct even if
+      // the callback is registered after the initial snapshot was pushed.
+      if (latestObjectiveSnapshot !== null) {
+        callback(latestObjectiveSnapshot);
+      }
     },
     dispose(): void {
       if (disposed) return;

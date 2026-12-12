@@ -133,6 +133,13 @@ export class LightNode extends Node3D {
     }
   }
 
+  /** Enable or disable the light (visibility + intensity). */
+  setEnabled(enabled: boolean): void {
+    this.light.visible = enabled;
+    // For lights without intensity (ambient), visible is sufficient.
+    // For others, we could also set intensity to 0, but visible covers it.
+  }
+
   private static _createLight(options: LightNodeOptions): THREE.Light {
     switch (options.kind) {
       case "ambient":

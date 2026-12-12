@@ -51,7 +51,16 @@ export function GameCanvas({ t, onSessionReady, onExit }: GameCanvasProps) {
       container.addEventListener("click", relock);
       onSessionReadyRef.current(session);
     } catch (error) {
-      console.error("NIGHT SHIFT: failed to start the Three.js renderer.", error);
+      console.error("NIGHT SHIFT: failed to start the Three.js renderer.");
+      console.error("Error type:", typeof error);
+      console.error("Error constructor:", error?.constructor?.name);
+      console.error("Error:", error);
+      if (error instanceof Error) {
+        console.error("Error message:", error.message);
+        console.error("Error stack:", error.stack);
+      } else {
+        console.error("Error (non-Error):", JSON.stringify(error));
+      }
       // If the level was built but start() failed, don't keep a live context.
       session?.dispose();
       session = null;

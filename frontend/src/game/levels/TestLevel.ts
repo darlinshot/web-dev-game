@@ -8,17 +8,37 @@ import { LightNode } from "../nodes/LightNode";
 import { MeshNode } from "../nodes/MeshNode";
 import { Skybox } from "../nodes/Skybox";
 import { Spin } from "../nodes/Spin";
+import { InteractionSystem } from "../nodes/InteractionSystem";
+import { DoorNode } from "../nodes/DoorNode";
+import { LightSwitchNode } from "../nodes/LightSwitchNode";
+import { ObjectiveManager } from "../nodes/ObjectiveManager";
+import { FuelPumpNode } from "../nodes/FuelPumpNode";
+import { ShelfNode } from "../nodes/ShelfNode";
+import { createNightOneTaskDefinitions } from "../objectives/objectiveTracker";
 
 /** First-person eye height above the character origin. */
 const EYE_HEIGHT = 1.75;
 const PLAYER_RADIUS = 0.35;
 
+/** Static greybox driver capsule at fuel pumps. */
+const DRIVER_CAPSULE_HEIGHT = 1.8;
+const DRIVER_CAPSULE_RADIUS = 0.35;
+
 /**
  * Builds a small demo level that exercises the node system:
  * skybox, lights, a ground, static obstacles, a controllable character,
- * and a first-person camera that tracks the character.
+ * a first-person camera, an interaction system with door/light-switch,
+ * and an objective system with fuel pumps and shelf.
+ * Calls the onTargetChange callback when interaction targets change.
+ * Calls the onObjectiveChange callback when objective snapshots change.
+ * @param onTargetChange called when the current interaction target description changes
+ * @param onObjectiveChange called when the objective snapshot changes
  */
-export function buildTestLevel(tree: SceneTree): void {
+export function buildTestLevel(
+  tree: SceneTree,
+  onTargetChange: (description: string | null) => void = () => {},
+  onObjectiveChange: (snapshot: import("../objectives/objectiveTracker").ObjectiveSnapshot) => void = () => {},
+): void {
   const root = tree.root;
 
   root.addChild(
@@ -113,4 +133,106 @@ export function buildTestLevel(tree: SceneTree): void {
   );
   root.addChild(camera);
   camera.makeCurrent();
+
+  // Wire the interaction system for door/light-switch interaction.
+  const interactionSystem = new InteractionSystem(onTargetChange);
+  root.addChild(interactionSystem);
+  character.interactionSystem = interactionSystem;
+
+  // Add a door node the player can interact with.
+  const door = new DoorNode("Door", {
+    description: "Open the wooden door",
+    collision: collision,
+    halfWidth: 1,
+    halfDepth: 0.5,
+    color: 0x8b4513,
+  });
+  door.position.set(2, 0, -5);
+  root.addChild(door);
+
+  // Add a light-switch node the player can interact with.
+  const switchLight = new LightNode("SwitchLight", {
+    kind: "point",
+    color: 0xffffaa,
+    intensity: 2.0,
+    distance: 8,
+    decay: 2,
+  });
+  switchLight.position.set(-5, 2, 2);
+  root.addChild(switchLight);
+
+  const lightSwitch = new LightSwitchNode("LightSwitch", {
+    description: "Toggle the lights",
+    light: switchLight,
+    color: 0x333333,
+  });
+  lightSwitch.position.set(-5, 0, 2);
+  root.addChild(lightSwitch);
+
+  // --- Objective System ---
+  const objectiveManager = new ObjectiveManager(
+    createNightOneTaskDefinitions(),
+    onObjectiveChange,
+  );
+  root.addChild(objectiveManager);
+
+  // Fuel Pump 1 (task: night1-fuel-pump-1, target: pump-1)
+  const pump1 = new FuelPumpNode("Pump1", {
+    description: "Fuel pump",
+    taskId: "night1-fuel-pump-1",
+    targetId: "pump-1",
+    objectiveManager,
+    color: 0xcc3333,
+  });
+  pump1.position.set(3, 0, 3);
+  root.addChild(pump1);
+  // Pump collision (static)
+  collision.addBox(3, 3, 1.2, 1.2);
+  // Static greybox driver capsule at pump 1
+  const driver1 = MeshNode.capsule(DRIVER_CAPSULE_RADIUS, DRIVER_CAPSULE_HEIGHT, 4, 12, 0x444444, {
+    castShadow: true,
+    receiveShadow: true,
+  });
+  driver1.position.set(3, DRIVER_CAPSULE_HEIGHT / 2, 4.5);
+  driver1.name = "Driver1";
+  root.addChild(driver1);
+  collision.addBox(3, 4.5, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2);
+
+  // Fuel Pump 2 (task: night1-fuel-pump-2, target: pump-2)
+  const pump2 = new FuelPumpNode("Pump2", {
+    description: "Fuel pump",
+    taskId: "night1-fuel-pump-2",
+    targetId: "pump-2",
+    objectiveManager,
+    color: 0xcc3333,
+  });
+  pump2.position.set(5, 0, 3);
+  root.addChild(pump2);
+  collision.addBox(5, 3, 1.2, 1.2);
+  // Static greybox driver capsule at pump 2
+  const driver2 = MeshNode.capsule(DRIVER_CAPSULE_RADIUS, DRIVER_CAPSULE_HEIGHT, 4, 12, 0x444444, {
+    castShadow: true,
+    receiveShadow: true,
+  });
+  driver2.position.set(5, DRIVER_CAPSULE_HEIGHT / 2, 4.5);
+  driver2.name = "Driver2";
+  root.addChild(driver2);
+  collision.addBox(5, 4.5, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2);
+
+  // Shelf 1 (task: night1-arrange-shelf-1, target: shelf-1)
+  const shelf1 = new ShelfNode("Shelf1", {
+    description: "Store shelf",
+    taskId: "night1-arrange-shelf-1",
+    targetId: "shelf-1",
+    objectiveManager,
+    itemCount: 3,
+    color: 0x8a6d4b,
+  });
+  shelf1.position.set(-5, 0, -3);
+  root.addChild(shelf1);
+  // Shelf collision
+  collision.addBox(-5, -3, 2.5, 1.0);
+
+  // Wire objective manager into character for interaction delegation
+  character.interactionSystem = interactionSystem;
 }
