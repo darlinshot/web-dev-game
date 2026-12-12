@@ -1,4 +1,3 @@
-/** A callback registered on a {@link Signal}. */
 export type SignalCallback<T extends unknown[] = []> = (...args: T) => void
 
 export class Connection<T extends unknown[] = []> {
@@ -6,19 +5,24 @@ export class Connection<T extends unknown[] = []> {
     private signal: Signal<T> | undefined
     private fn: SignalCallback<T> | undefined
     public next: Connection<T> | undefined
+    public uses: number = -1
 
-    constructor({ signal, fn }: { signal: Signal<T>, fn: SignalCallback<T> }) {
+    constructor({ signal, fn, uses = -1 }: { signal: Signal<T>, fn: SignalCallback<T>, uses?: number }) {
+        if (uses === 0 || uses < -1) {
+            throw new Error(`Invalid uses value "${uses}". Uses must be -1 or a positive integer.`)
+        }
+
         this.signal = signal
         this.fn = fn
+        this.uses = uses
     }
 
-    /** Whether this connection will still receive future `fire()` calls. */
     get connected(): boolean {
         return this._connected
     }
 
-    // A connection is killed and unrevivable.
-    // If a connection is assigned to a variable somewhere, it must be set to nothing or go out of scope.
+    // A connection is killed and unrevivable
+    // If a connection is assigned to a variable somewhere, it must be set to nothing or go out of scope
     disconnect(): void {
         if (!this._connected) return
 
@@ -31,42 +35,55 @@ export class Connection<T extends unknown[] = []> {
         this.next = undefined
     }
 
-    // Invoke only while live; a connection removed during dispatch is skipped.
     fire(...args: T): void {
         if (!this._connected || !this.fn) return
+
+        if (this.uses > 0) {
+            this.uses -= 1
+            if (this.uses === 0) {
+                const fn = this.fn
+                this.disconnect()
+                fn(...args)
+                return
+            }
+        }
 
         this.fn(...args)
     }
 }
 
 export class Signal<T extends unknown[] = []> {
-    // Connections are stored newest-first in a linked list.
+    // Only 1 connection is stored in this class at a time
     private head: Connection<T> | undefined
+    private _destroyed: boolean = false
 
-    // New connections are prepended, so they fire before older listeners.
-    connect(fn: SignalCallback<T>): Connection<T> {
-        const conn = new Connection<T>({ signal: this, fn: fn })
+    // Return a Connection to be manually set out of scope 
+    connect(fn: SignalCallback<T>, uses: number = -1): Connection<T> {
+        if (this._destroyed === true) {
+            const dead = new Connection<T>({ signal: this, fn: fn, uses: uses })
+            dead.disconnect()
+            return dead
+        }
 
-        conn.next = this.head
-        this.head = conn
+        const conn = new Connection<T>({ signal: this, fn: fn, uses: uses })
+
+        if (this.head) {
+            conn.next = this.head
+            this.head = conn
+        } else {
+            this.head = conn
+        }
 
         return conn
     }
 
-    // Register a listener that disconnects itself before its first invocation.
-    // Disconnecting first keeps `once()` safe under nested dispatch.
     once(fn: SignalCallback<T>): Connection<T> {
-        let connection: Connection<T>
-        const wrapper: SignalCallback<T> = (...args) => {
-            connection.disconnect()
-            fn(...args)
-        }
-        connection = this.connect(wrapper)
-        return connection
+        return this.connect(fn, 1)
     }
 
-    // @internal Used by `Connection.disconnect()`; unlink by identity.
     remove(conn: Connection<T>): void {
+        if (this._destroyed === true) return
+
         let current = this.head
         let previous: Connection<T> | undefined = undefined
 
@@ -90,6 +107,8 @@ export class Signal<T extends unknown[] = []> {
     }
 
     disconnectAll(): void {
+        if (this._destroyed === true) return
+
         let conn = this.head
         while (conn) {
             const next = conn.next
@@ -101,9 +120,9 @@ export class Signal<T extends unknown[] = []> {
     }
 
     fire(...args: T): void {
-        // Snapshot the list so a listener can disconnect itself or another
-        // listener without breaking dispatch. Removed entries are skipped by
-        // `Connection.fire()`.
+        if (this._destroyed === true) return
+
+        // Connections snapshot to prevent fire() breaking Connection linked list chain
         let connections: Connection<T>[] = []
 
         let current = this.head
@@ -122,8 +141,11 @@ export class Signal<T extends unknown[] = []> {
         }
     }
 
-    // Compatibility alias for `disconnectAll()`. Signals remain reusable.
     destroy(): void {
+        if (this._destroyed === true) {
+            throw new Error("Cannot destroy a destroyed Signal.")
+        }
         this.disconnectAll()
+        this._destroyed = true
     }
 }

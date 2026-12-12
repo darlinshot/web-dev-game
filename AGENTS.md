@@ -297,6 +297,13 @@ A change is complete when:
 3. The loaded project skill.
 4. General conventions.
 
+### Locked files
+
+- `./frontend/src/game/core/Signal.ts` and `./frontend/src/game/core/Node.ts` are locked files.
+- Future agents must not modify, refactor, rename, reorganize, or otherwise change these files unless the user explicitly grants permission.
+- This restriction applies even when an agent believes a modification would improve architecture, readability, performance, or maintainability.
+- Changes to these files are permitted only when explicitly requested or authorized by the user.
+
 Update this file when the architecture or product scope genuinely changes. Do
 not edit it to justify a shortcut or to add out-of-scope features. Keep skill
 IDs in section 5 exactly matching directories under `.opencode/skills/`.
