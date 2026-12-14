@@ -1,14 +1,12 @@
 import { Signal } from "./Signal"
-import { SceneTree } from "./SceneTree"
-import { Node3D } from "./Node3D"
 
 export class Node {
     // Properties
     name: string
 
     private _parent: Node | null = null
-    private _children: Node[] = []
-    private _destroyed: boolean = false
+    private children: Node[] = []
+    private destroyed: boolean = false
 
     constructor(name: string) {
         this.name = name
@@ -31,37 +29,43 @@ export class Node {
 
         */
         
-        if (node === this._parent) return
+        this.assertNotDestroyed()
+        if (node) node.assertNotDestroyed()
+
+        const oldParent = this._parent
+        if (node === oldParent) return
 
         if (node) {
-            let oldParent = this._parent
-            let newParent = node
-
-            this.onParentChanged(oldParent, newParent)
             node.addChild(this)
         } else {
-            this._parent?.removeChild(this)
+            oldParent?.removeChild(this)
         }
+
+        this.onParentChanged(oldParent, node)
     }
 
     private addChild(child: Node): void {
         this.assertNotDestroyed()
         child.assertNotDestroyed()
 
-        if (child === this ) {
-            throw new Error(`Cannot assign node "${child.name} as a child of self "${this.name}.`)
+        if (child._parent === this) return
+
+        if (child === this) {
+            throw new Error(`Cannot assign node "${child.name}" as a child of self "${this.name}".`)
         }
 
         if (this.isDescendantOf(child)) {
-            throw new Error(`Cannot assign ancestor Node "${child.name}" as a child of its descendant Node "${this.name}.`)
+            throw new Error(`Cannot assign ancestor Node "${child.name}" as a child of its descendant Node "${this.name}".`)
         }
 
-        if (child.parent) {
-            child.parent.removeChild(child)
+        const oldParent = child._parent
+
+        if (oldParent) {
+            oldParent.removeChild(child)
         }
 
-        this._children.push(child)
-        child.parent = this
+        this.children.push(child)
+        child._parent = this
 
         this.childAdded.fire(child)
     }
@@ -69,18 +73,18 @@ export class Node {
     private removeChild(child: Node): void {
         this.assertNotDestroyed()
 
-        const index = this._children.indexOf(child)
+        const index = this.children.indexOf(child)
         if (index === -1) return
 
-        this._children.splice(index, 1)
-        child.parent = null
+        this.children.splice(index, 1)
+        child._parent = null
     }
 
     getChildren(): Node[] {
         this.assertNotDestroyed()
 
         // Return a snapshot to prevent children list being changed while reading
-        return [...this._children]
+        return [...this.children]
     }
 
     findFirstChild(name: string): Node | null {
@@ -97,44 +101,40 @@ export class Node {
         // We don't call assertNotDestroyed to avoid
         // collapsing an entire update stack
 
-        if (this._destroyed) return
+        if (this.destroyed) return
         this.onUpdate(dt)
 
         const children = this.getChildren()
         for (const child of children) {
-            if (child._destroyed && child.parent !== this) continue
+            if (child.destroyed || child.parent !== this) continue
 
-            child.onUpdate(dt)
+            child.update(dt)
         }
     }
 
     fixedUpdate(dt: number): void {
-        if (this._destroyed) return
+        if (this.destroyed) return
         this.onFixedUpdate(dt)
+        if (this.destroyed) return
 
         const children = this.getChildren()
         for (const child of children) {
-            if (child._destroyed && child.parent !== this) continue
+            if (child.destroyed || child.parent !== this) continue
 
-            child.onFixedUpdate(dt)
+            child.fixedUpdate(dt)
         }
     }
 
     destroy(): void {
-        if (this._destroyed) return
+        if (this.destroyed) return
 
-        const children = [...this._children]
+        const children = [...this.children]
         for (const child of children) {
             child.destroy()
         }
-        this._children = []
+        this.children = []
 
         if (this.parent) {
-            const parent = this.parent
-            const index = parent._children.indexOf(this)
-            if (index !== -1) {
-                parent._children.splice(index, 1)
-            }
             this.parent = null
         }
 
@@ -144,7 +144,7 @@ export class Node {
             }
         }
 
-        this._destroyed = true
+        this.destroyed = true
     }
 
     // Loop until either a parent exists and is target or null
@@ -161,13 +161,9 @@ export class Node {
         return false
     }
 
-    isDestroyed(): boolean {
-        return this._destroyed
-    }
-
     // Helper functions
     protected assertNotDestroyed(): void {
-        if (this.isDestroyed() === true) {
+        if (this.destroyed === true) {
             throw new Error(`Node "${this.name}" is destroyed. Cannot complete operation.`)
         }
     }
@@ -175,7 +171,6 @@ export class Node {
     // Lifecycle hooks
 
     protected onParentChanged(_oldParent: Node | null, _newParent: Node | null): void {} // Parent changed
-    protected onReady() {}
 
     protected onUpdate(_dt: number) {}
     protected onFixedUpdate(_dt: number) {}
