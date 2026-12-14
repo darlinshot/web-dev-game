@@ -42,6 +42,9 @@ test("normalizeSettings clamps volume and falls back to English", () => {
     masterVolume: 1,
     musicVolume: 0,
     sfxVolume: DEFAULT_SETTINGS.sfxVolume,
+    mouseSensitivityX: DEFAULT_SETTINGS.mouseSensitivityX,
+    mouseSensitivityY: DEFAULT_SETTINGS.mouseSensitivityY,
+    invertMouseY: DEFAULT_SETTINGS.invertMouseY,
   });
 });
 
@@ -52,6 +55,9 @@ test("saveSettings round-trips through storage", () => {
     masterVolume: 0.35,
     musicVolume: 0.2,
     sfxVolume: 0.9,
+    mouseSensitivityX: 1.5,
+    mouseSensitivityY: 0.8,
+    invertMouseY: true,
   };
 
   saveSettings(settings, storage);
