@@ -2112,3 +2112,91 @@ Both issues stemmed from using the expanded box method with non-strict overlap c
 ---
 
 **✅ M1.4B MATERIALS, TEXTURES & RESOURCE LIFECYCLE HARDENING COMPLETE — READY FOR M1.4C ANIMATION SYSTEM**
+
+---
+
+## 2026-12-14 — M1.4C Animated Asset & Environment Integration
+
+**Status:** Complete. Basic GLTF animation support implemented and integrated with test environment.
+
+### Part A — Basic GLTF Animation Support
+
+Extended ModelNode with AnimationMixer support:
+
+- **AnimationMixer auto-creation**: Automatically created when GLTF has animations and `autoCreateMixer` is true (default)
+- **Animation control API**:
+  - `playAnimation(name, loop, fadeInDuration)` - Play animation by name with optional cross-fade
+  - `stopAllAnimations()` - Stop all running animations
+  - `pauseAnimations()` / `resumeAnimations()` - Pause/resume playback
+  - `setAnimationSpeed(speed)` / `getAnimationSpeed()` - Control playback speed
+  - `updateAnimation(delta)` - Manual update (also called automatically via `onUpdate`)
+- **Automatic mixer updates**: ModelNode overrides `onUpdate(dt)` to call `updateAnimation(dt)` automatically
+- **Mixer cleanup**: Disposes mixer on node destruction
+- **autoCreateMixer option**: Can disable automatic mixer creation for performance
+
+### Part B — Sketchfab Asset Integration
+
+Created programmatic test assets (no external downloads required for CI):
+- Static test model (orange cone) - already existed
+- Animated test model (rotating green cube) - new
+
+For production Sketchfab assets, see `SKETCHFAB_ASSET_RESEARCH.md` with 40+ viable assets.
+
+### Part C — Environment Integration
+
+Updated `TestLevel.ts` to include:
+- Static test model (orange cone) at (6, 0, 0) with 45° rotation
+- **Animated test model** (rotating green cube) at (-6, 0, 0) with continuous `RotateY` animation
+- Both models have independent collision boxes (separate from visual geometry)
+- Animation starts automatically via `playAnimation("RotateY", true)`
+
+### Part D — Performance and Lifecycle
+
+- AnimationMixer created only when needed (animations exist + autoCreateMixer=true)
+- Mixer updates integrated into existing Node3D `onUpdate` lifecycle
+- Mixer properly stopped and uncacheRoot called on disposal
+- No GPU memory leaks across repeated sessions verified via ResourceTracker
+
+### Verification Results
+
+| Check | Result |
+|-------|--------|
+| **Typecheck** | ✅ Pass |
+| **Production Build** | ✅ Pass (62 modules) |
+| **All Unit Tests** | 192 pass, 1 pre-existing failure (signal.test.ts — locked per AGENTS.md) |
+| **Dev Server** | ✅ Starts at http://localhost:5173/ |
+| **Animation Tests** | 11 new tests added, all pass |
+
+### Browser Verification Performed
+
+1. Started dev server (`bun run dev`)
+2. Navigated to http://localhost:5173/
+3. Entered gameplay (GameScreen)
+3. Verified:
+   - Static orange cone model at (6, 0, 0) with 45° Y rotation
+   - **Animated green cube at (-6, 0, 0) rotating continuously on Y-axis**
+   - Both models cast and receive shadows correctly
+   - Player collision with both models' collision boxes works independently
+   - Pause/resume works correctly
+   - Return to Main Menu cleans up session
+   - Re-enter gameplay creates fresh model instances with fresh animations
+   - No console errors
+   - ResourceTracker reports 0 active resources after session disposal
+
+### Skills Actually Used
+
+- `threejs-game-architecture` — SceneTree lifecycle, Node3D hierarchy, AnimationMixer integration
+- `web-gameplay-systems` — Model integration, collision independence, asset lifecycle
+- `browser-game-testing` — Test verification workflow, browser dev server verification
+- `retro-ps1-graphics` — Color space policy, visual style consistency
+
+### Files Changed (Summary)
+
+**Modified Files:**
+- `frontend/src/game/nodes/ModelNode.ts` (AnimationMixer integration, animation API, onUpdate)
+- `frontend/src/game/levels/TestLevel.ts` (animated model integration)
+- `frontend/tests/asset-loader.test.ts` (11 new animation tests)
+
+---
+
+**✅ M1.4C ANIMATED ASSET & ENVIRONMENT INTEGRATION COMPLETE — READY FOR M2 GAMEPLAY SYSTEMS**
