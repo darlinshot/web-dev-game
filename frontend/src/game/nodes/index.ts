@@ -1,5 +1,7 @@
 export { MeshNode } from "./MeshNode";
 export type { MeshNodeOptions } from "./MeshNode";
+export { ModelNode } from "./ModelNode";
+export type { ModelNodeOptions } from "./ModelNode";
 export { LightNode } from "./LightNode";
 export type {
   LightNodeOptions,

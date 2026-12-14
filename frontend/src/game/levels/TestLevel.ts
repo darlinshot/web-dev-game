@@ -6,6 +6,7 @@ import { Character } from "../nodes/Character";
 import { FollowTarget } from "../nodes/FollowTarget";
 import { LightNode } from "../nodes/LightNode";
 import { MeshNode } from "../nodes/MeshNode";
+import { ModelNode } from "../nodes/ModelNode";
 import { Skybox } from "../nodes/Skybox";
 import { Spin } from "../nodes/Spin";
 import { InteractionSystem } from "../nodes/InteractionSystem";
@@ -14,6 +15,7 @@ import { LightSwitchNode } from "../nodes/LightSwitchNode";
 import { ObjectiveManager } from "../nodes/ObjectiveManager";
 import { FuelPumpNode } from "../nodes/FuelPumpNode";
 import { ShelfNode } from "../nodes/ShelfNode";
+import { InputMapper, InputBuffer } from "../input";
 import { createNightOneTaskDefinitions } from "../objectives/objectiveTracker";
 
 /** First-person eye height above the character origin. */
@@ -108,6 +110,13 @@ export function buildTestLevel(
   root.addChild(cube);
   collision.addBox(-3, 0, 1.5, 1.5);
 
+  // Input mapper for runtime remappable bindings
+  const inputMapper = new InputMapper();
+  // Input buffer for reliable edge-triggered action consumption across fixed steps
+  const inputBuffer = new InputBuffer();
+  // Register input buffer with SceneTree for lifecycle management (pause/resume/clear)
+  tree.registerInputBuffer(inputBuffer);
+
   const character = new Character("Player", {
     speed: 5,
     sprintMultiplier: 1.6,
@@ -115,6 +124,8 @@ export function buildTestLevel(
     radius: PLAYER_RADIUS,
   });
   character.collision = collision;
+  character.inputMapper = inputMapper;
+  character.inputBuffer = inputBuffer;
   character.position.set(0, 0, 2);
   root.addChild(character);
 
@@ -232,6 +243,51 @@ export function buildTestLevel(
   root.addChild(shelf1);
   // Shelf collision
   collision.addBox(-5, -3, 2.5, 1.0);
+
+  // --- GLTF Model Test ---
+  // Create a simple GLTF programmatically for testing ModelNode
+  const testGltfScene = new THREE.Group();
+  testGltfScene.name = "TestModel";
+
+  const testMesh = new THREE.Mesh(
+    new THREE.ConeGeometry(0.5, 1.5, 8),
+    new THREE.MeshStandardMaterial({ color: 0xff6600, roughness: 0.5, metalness: 0.1 }),
+  );
+  testMesh.name = "TestCone";
+  testMesh.castShadow = true;
+  testMesh.receiveShadow = true;
+  testMesh.position.y = 0.75;
+  testGltfScene.add(testMesh);
+
+  const testGltf = {
+    scene: testGltfScene,
+    scenes: [testGltfScene],
+    cameras: [],
+    animations: [],
+    asset: { version: "2.0", generator: "TestLevel" },
+    parser: null as any,
+    userData: {},
+  };
+
+  const testModelResult = {
+    scene: testGltfScene,
+    animations: [],
+    gltf: testGltf,
+    url: "generated://test-model",
+  };
+
+  const testModel = new ModelNode("TestGLTFModel", testModelResult, {
+    ownsResources: true,
+    castShadow: true,
+    receiveShadow: true,
+    resourceTracker: tree.resourceTracker,
+  });
+  testModel.position.set(6, 0, 0);
+  testModel.rotation.y = Math.PI / 4;
+  root.addChild(testModel);
+  // Collision is an explicit XZ box, independent of the visual cone geometry
+  // inside the ModelNode (ModelNode never derives collision from its meshes).
+  collision.addBox(6, 0, 1.5, 1.5);
 
   // Wire objective manager into character for interaction delegation
   character.interactionSystem = interactionSystem;
