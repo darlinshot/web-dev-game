@@ -289,6 +289,62 @@ export function buildTestLevel(
   // inside the ModelNode (ModelNode never derives collision from its meshes).
   collision.addBox(6, 0, 1.5, 1.5);
 
+  // --- Animated GLTF Model Test ---
+  // Create an animated GLTF programmatically (rotating cube)
+  const animatedGltfScene = new THREE.Group();
+  animatedGltfScene.name = "AnimatedModel";
+
+  const animatedMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(1, 1, 1),
+    new THREE.MeshStandardMaterial({ color: 0x66ff66, roughness: 0.3, metalness: 0.2 }),
+  );
+  animatedMesh.name = "AnimatedCube";
+  animatedMesh.castShadow = true;
+  animatedMesh.receiveShadow = true;
+  animatedMesh.position.y = 0.5;
+  animatedGltfScene.add(animatedMesh);
+
+  // Create a simple rotation animation (360 degrees over 4 seconds)
+  const times = [0, 4];
+  const values = [0, 0, 0, 0, 0, Math.PI * 2, 0, 0];
+  const track = new THREE.NumberKeyframeTrack(
+    "AnimatedCube.rotation[y]",
+    times,
+    values
+  );
+  const clip = new THREE.AnimationClip("RotateY", 4, [track]);
+  clip.name = "RotateY";
+
+  const animatedGltf = {
+    scene: animatedGltfScene,
+    scenes: [animatedGltfScene],
+    cameras: [],
+    animations: [clip],
+    asset: { version: "2.0", generator: "TestLevel" },
+    parser: null as any,
+    userData: {},
+  };
+
+  const animatedModelResult = {
+    scene: animatedGltfScene,
+    animations: [clip],
+    gltf: animatedGltf,
+    url: "generated://animated-model",
+  };
+
+  const animatedModel = new ModelNode("AnimatedGLTFModel", animatedModelResult, {
+    ownsResources: true,
+    castShadow: true,
+    receiveShadow: true,
+    resourceTracker: tree.resourceTracker,
+  });
+  animatedModel.position.set(-6, 0, 0);
+  root.addChild(animatedModel);
+  // Start the rotation animation automatically
+  animatedModel.playAnimation("RotateY", true);
+  // Collision box for the animated cube
+  collision.addBox(-6, 0, 1.5, 1.5);
+
   // Wire objective manager into character for interaction delegation
   character.interactionSystem = interactionSystem;
 }
