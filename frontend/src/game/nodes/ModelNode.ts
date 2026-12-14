@@ -136,6 +136,8 @@ export interface ModelNodeOptions {
   receiveShadow?: boolean;
   /** Initial visibility state. Default: true. */
   visible?: boolean;
+  /** Whether to auto-create AnimationMixer for animated models. Default: true. */
+  autoCreateMixer?: boolean;
 }
 
 /**
@@ -162,7 +164,11 @@ export class ModelNode extends Node3D {
   /** The parsed GLTF result (animations, cameras, etc.). */
   readonly gltf: GLTFLoadResult["gltf"];
 
+  /** Animation mixer for playing GLTF animations. */
+  readonly mixer: THREE.AnimationMixer | null;
+
   private readonly ownsResources: boolean;
+  private readonly autoCreateMixer: boolean;
   private resourceTracker: SceneTree["resourceTracker"] | null = null;
   /** Tracker instance resources were last tracked with (null = not tracked yet). */
   private _trackedBy: SceneTree["resourceTracker"] | null = null;
@@ -189,7 +195,15 @@ export class ModelNode extends Node3D {
     this.modelRoot = modelRoot;
     this.gltf = loadResult.gltf;
     this.ownsResources = options.ownsResources ?? true;
+    this.autoCreateMixer = options.autoCreateMixer ?? true;
     this.resourceTracker = options.resourceTracker ?? null;
+
+    // Create AnimationMixer if the model has animations and auto-create is enabled
+    if (this.autoCreateMixer && loadResult.animations.length > 0) {
+      this.mixer = new THREE.AnimationMixer(this.modelRoot);
+    } else {
+      this.mixer = null;
+    }
 
     // Apply shadow settings
     this.modelRoot.traverse((object) => {
@@ -351,6 +365,94 @@ export class ModelNode extends Node3D {
     return this.gltf.animations;
   }
 
+  /**
+   * Get the AnimationMixer for this model. Returns null if the model has
+   * no animations or if autoCreateMixer was disabled.
+   */
+  getAnimationMixer(): THREE.AnimationMixer | null {
+    return this.mixer;
+  }
+
+  /**
+   * Play an animation by name.
+   *
+   * @param name - Name of the animation clip to play
+   * @param loop - Whether the animation should loop. Default: true
+   * @param fadeInDuration - Cross-fade duration in seconds. Default: 0 (no fade)
+   * @returns The AnimationAction, or null if mixer/clip not found
+   */
+  playAnimation(name: string, loop: boolean = true, fadeInDuration: number = 0): THREE.AnimationAction | null {
+    if (!this.mixer) return null;
+    const clip = this.gltf.animations.find((c) => c.name === name);
+    if (!clip) return null;
+
+    const action = this.mixer.clipAction(clip);
+    action.setLoop(loop ? THREE.LoopRepeat : THREE.LoopOnce, loop ? Infinity : 1);
+    action.clampWhenFinished = !loop;
+    action.reset();
+    if (fadeInDuration > 0) {
+      action.fadeIn(fadeInDuration);
+    }
+    action.play();
+    return action;
+  }
+
+  /**
+   * Stop all currently playing animations.
+   */
+  stopAllAnimations(): void {
+    if (this.mixer) {
+      this.mixer.stopAllAction();
+    }
+  }
+
+  /**
+   * Pause all animations.
+   */
+  pauseAnimations(): void {
+    if (this.mixer) {
+      this.mixer.timeScale = 0;
+    }
+  }
+
+  /**
+   * Resume paused animations.
+   */
+  resumeAnimations(): void {
+    if (this.mixer) {
+      this.mixer.timeScale = 1;
+    }
+  }
+
+  /**
+   * Set global playback speed for all animations.
+   *
+   * @param speed - Playback speed multiplier (1 = normal, 0 = paused, 2 = double speed)
+   */
+  setAnimationSpeed(speed: number): void {
+    if (this.mixer) {
+      this.mixer.timeScale = speed;
+    }
+  }
+
+  /**
+   * Get the current global playback speed.
+   */
+  getAnimationSpeed(): number {
+    return this.mixer?.timeScale ?? 1;
+  }
+
+  /**
+   * Update the animation mixer. Call once per frame with the frame delta time.
+   *
+   * @param delta - Time delta in seconds since last frame
+   */
+  updateAnimation(delta: number): void {
+    if (this.mixer) {
+      this.mixer.update(delta);
+    }
+  }
+
   /** Find a child object by name within the loaded model. */
   findChild(name: string): THREE.Object3D | undefined {
     let found: THREE.Object3D | undefined;
@@ -430,6 +532,14 @@ export class ModelNode extends Node3D {
   }
 
   protected override onDispose(): void {
+    // Dispose AnimationMixer first
+    if (this.mixer) {
+      this.mixer.stopAllAction();
+      this.mixer.uncacheRoot(this.modelRoot);
+      // AnimationMixer has no dispose method in current Three.js versions,
+      // but we clear actions and uncache the root to prevent memory leaks.
+    }
+
     if (!this.ownsResources) return;
 
     // Geometries, materials, and their textures, each exactly once.
@@ -438,5 +548,13 @@ export class ModelNode extends Node3D {
     // Detach from the container so a disposed node retains no scene and the
     // load result can be inspected/reused without a stale parent.
     this.modelRoot.removeFromParent();
+  }
+
+  /**
+   * Update the animation mixer each frame.
+   * Called automatically by the Node3D update lifecycle.
+   */
+  protected override onUpdate(dt: number): void {
+    this.updateAnimation(dt);
   }
 }
