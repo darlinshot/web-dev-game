@@ -3,6 +3,12 @@ import type { SceneTreeOptions } from "./core/SceneTree";
 import { buildTestLevel } from "./levels/TestLevel";
 import type { ObjectiveSnapshot } from "./objectives/objectiveTracker";
 
+export interface MouseSensitivityOptions {
+  mouseSensitivityX?: number;
+  mouseSensitivityY?: number;
+  invertMouseY?: boolean;
+}
+
 /**
  * Explicit boundary between the React UI and the Three.js runtime.
  *
@@ -36,7 +42,7 @@ export interface GameSession {
  */
 export function createGameSession(
   container: HTMLElement,
-  options: SceneTreeOptions = {},
+  options: SceneTreeOptions & MouseSensitivityOptions = {},
 ): GameSession {
   // Declare all variables at the top to avoid temporal dead zone issues
   let disposed = false;
@@ -46,7 +52,18 @@ export function createGameSession(
 
   let tree: SceneTree | undefined;
   try {
-    tree = new SceneTree(container, options);
+    const {
+      mouseSensitivityX,
+      mouseSensitivityY,
+      invertMouseY,
+      ...sceneTreeOptions
+    } = options;
+    tree = new SceneTree(container, {
+      ...sceneTreeOptions,
+      mouseSensitivityX,
+      mouseSensitivityY,
+      invertMouseY,
+    });
     buildTestLevel(
       tree,
       (description) => {
@@ -78,10 +95,12 @@ export function createGameSession(
       if (disposed) return;
       tree.paused = true;
       tree.input.exitPointerLock();
+      tree.clearInputBuffers();
     },
     resume(): void {
       if (disposed) return;
       tree.paused = false;
+      tree.clearInputBuffers();
       // Resume is triggered by a user gesture (button/key), so re-acquiring
       // pointer lock here restores mouse look after the pause menu.
       tree.input.requestPointerLock();

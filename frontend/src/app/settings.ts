@@ -5,6 +5,12 @@ export interface AppSettings {
   masterVolume: number;
   musicVolume: number;
   sfxVolume: number;
+  /** Mouse horizontal sensitivity multiplier (default: 1). */
+  mouseSensitivityX: number;
+  /** Mouse vertical sensitivity multiplier (default: 1). */
+  mouseSensitivityY: number;
+  /** Invert vertical mouse look (default: false). */
+  invertMouseY: boolean;
 }
 
 /** Minimal storage contract so settings can be tested without a browser. */
@@ -20,6 +26,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   masterVolume: 0.8,
   musicVolume: 0.5,
   sfxVolume: 0.8,
+  mouseSensitivityX: 1,
+  mouseSensitivityY: 1,
+  invertMouseY: false,
 };
 
 function getDefaultStorage(): SettingsStorage | null {
@@ -34,6 +43,16 @@ function normalizeLanguage(value: unknown): Language {
 function normalizeVolume(value: unknown, fallback: number): number {
   if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
   return Math.min(1, Math.max(0, value));
+}
+
+function normalizeSensitivity(value: unknown, fallback: number): number {
+  if (typeof value !== "number" || !Number.isFinite(value)) return fallback;
+  return Math.min(10, Math.max(0.1, value));
+}
+
+function normalizeBoolean(value: unknown, fallback: boolean): boolean {
+  if (typeof value !== "boolean") return fallback;
+  return value;
 }
 
 /** Coerce arbitrary parsed JSON into a valid settings object. */
@@ -54,6 +73,18 @@ export function normalizeSettings(value: unknown): AppSettings {
       DEFAULT_SETTINGS.musicVolume,
     ),
     sfxVolume: normalizeVolume(record.sfxVolume, DEFAULT_SETTINGS.sfxVolume),
+    mouseSensitivityX: normalizeSensitivity(
+      record.mouseSensitivityX,
+      DEFAULT_SETTINGS.mouseSensitivityX,
+    ),
+    mouseSensitivityY: normalizeSensitivity(
+      record.mouseSensitivityY,
+      DEFAULT_SETTINGS.mouseSensitivityY,
+    ),
+    invertMouseY: normalizeBoolean(
+      record.invertMouseY,
+      DEFAULT_SETTINGS.invertMouseY,
+    ),
   };
 }
 

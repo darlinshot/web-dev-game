@@ -58,11 +58,15 @@ export class CameraNode extends Node3D {
 
   protected override onUpdate(_dt: number): void {
     const input = this.tree?.input;
-    if (!input || !input.pointerLocked) return;
+    const tree = this.tree;
+    if (!input || !input.pointerLocked || !tree) return;
     const delta = input.mouseDelta;
     if (delta.x === 0 && delta.y === 0) return;
-    this.yaw += delta.x * 0.002;
-    this.pitch = clampPitch(this.pitch - delta.y * 0.002);
+    const sensitivityX = tree.mouseSensitivityX * 0.002;
+    const sensitivityY = tree.mouseSensitivityY * 0.002;
+    this.yaw -= delta.x * sensitivityX;
+    const pitchDelta = delta.y * sensitivityY;
+    this.pitch = clampPitch(this.pitch - (tree.invertMouseY ? -pitchDelta : pitchDelta));
     this.camera.rotation.set(this.pitch, this.yaw, 0);
   }
 

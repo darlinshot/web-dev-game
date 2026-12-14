@@ -92,9 +92,15 @@ export function GameScreen({
         t={t}
         onSessionReady={handleSessionReady}
         onExit={exitToMenu}
+        mouseSensitivityX={settings.mouseSensitivityX}
+        mouseSensitivityY={settings.mouseSensitivityY}
+        invertMouseY={settings.invertMouseY}
       />
 
       <div className="hud" aria-hidden={view !== "none"}>
+        {view === "none" && (
+          <div className="crosshair" aria-hidden="true" />
+        )}
         <div className="hud__top">
           <div className="hud__night">
             <span className="hud__signal" aria-hidden="true" />

@@ -8,6 +8,9 @@ export interface GameCanvasProps {
   t: Translator;
   onSessionReady: (session: GameSession | null) => void;
   onExit: () => void;
+  mouseSensitivityX: number;
+  mouseSensitivityY: number;
+  invertMouseY: boolean;
 }
 
 /**
@@ -17,7 +20,7 @@ export interface GameCanvasProps {
  * pause state) never recreate the renderer. StrictMode's mount/unmount cycle
  * is handled by the idempotent session disposal on cleanup.
  */
-export function GameCanvas({ t, onSessionReady, onExit }: GameCanvasProps) {
+export function GameCanvas({ t, onSessionReady, onExit, mouseSensitivityX, mouseSensitivityY, invertMouseY }: GameCanvasProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [failed, setFailed] = useState(false);
 
@@ -38,7 +41,11 @@ export function GameCanvas({ t, onSessionReady, onExit }: GameCanvasProps) {
     setFailed(false);
 
     try {
-      session = createGameSession(container);
+      session = createGameSession(container, {
+        mouseSensitivityX: mouseSensitivityX,
+        mouseSensitivityY: mouseSensitivityY,
+        invertMouseY: invertMouseY,
+      });
       session.start();
       // Enter pointer lock so mouse look works; the session owns the engine.
       session.requestPointerLock();
