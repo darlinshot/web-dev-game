@@ -1,9 +1,10 @@
 import * as THREE from "three";
 import { Node3D } from "../core/Node3D";
 import { MeshNode } from "./MeshNode";
-import { PlayerInput } from "../input/PlayerInput";
+import { PlayerInput, InputMapper, InputBuffer, createInputBufferIntegration } from "../input";
 import type { CollisionWorld } from "../collision/CollisionWorld";
 import type { InteractionSystem } from "./InteractionSystem";
+import { CollisionMask } from "../collision/CollisionLayers";
 
 export interface CharacterOptions {
   speed?: number;
@@ -36,6 +37,13 @@ export class Character extends Node3D {
   headingSource: (() => number) | null = null;
   /** Interaction system reference (set by level after construction). */
   interactionSystem: InteractionSystem | null = null;
+
+  /** Input mapper for runtime remappable bindings (set by level after construction). */
+  inputMapper: InputMapper | null = null;
+  /** Input buffer for edge-triggered action preservation (set by level after construction). */
+  inputBuffer: InputBuffer | null = null;
+  /** Input integration helper (created in onReady). */
+  private inputIntegration: { checkAndPush: (time: number) => void } | null = null;
 
   private visual: Node3D | null = null;
   private playerInput: PlayerInput | null = null;
@@ -99,7 +107,20 @@ export class Character extends Node3D {
 
     // The raw Input service exists once the node is in the tree.
     if (this.tree) {
-      this.playerInput = new PlayerInput(this.tree.input);
+      if (this.inputMapper) {
+        this.playerInput = this.inputMapper.createPlayerInput(this.tree.input);
+      } else {
+        this.playerInput = new PlayerInput(this.tree.input);
+      }
+
+      // Set up input buffer integration if buffer is provided
+      if (this.inputBuffer && this.playerInput) {
+        this.inputIntegration = createInputBufferIntegration(
+          this.inputBuffer,
+          this.playerInput,
+          ["interact", "hide", "cancel"]
+        );
+      }
     }
   }
 
@@ -107,11 +128,31 @@ export class Character extends Node3D {
     const input = this.playerInput;
     if (!input) return;
 
+    // Update input buffer with current simulation time
+    if (this.inputBuffer && this.tree) {
+      this.inputBuffer.update(this.tree.time.elapsed);
+    }
+
     input.readMove(this.moveInput);
 
-    // Handle interact intent (edge-triggered: wasPressed, not isActive)
-    if (this.intents?.wasPressed("interact")) {
-      this.interactionSystem?.tryInteract();
+    // Push edge-triggered actions into buffer for reliable consumption across fixed steps
+    if (this.inputBuffer && this.inputIntegration) {
+      this.inputIntegration.checkAndPush(this.tree ? this.tree.time.elapsed : 0);
+    }
+
+    // Consume buffered edge-triggered actions
+    if (this.inputBuffer) {
+      if (this.inputBuffer.consume("interact")) {
+        this.interactionSystem?.tryInteract();
+      }
+      // hide and cancel can be consumed here for future use
+      this.inputBuffer.consume("hide");
+      this.inputBuffer.consume("cancel");
+    } else {
+      // Fallback: direct wasPressed if no buffer
+      if (this.intents?.wasPressed("interact")) {
+        this.interactionSystem?.tryInteract();
+      }
     }
 
     // The body follows the view even while standing still.
@@ -141,7 +182,8 @@ export class Character extends Node3D {
     this.moveDelta.multiplyScalar(speed * dt);
 
     if (this.collision) {
-      this.collision.resolve(this.position, this.radius, this.moveDelta);
+      // Player collides with World, Interaction, and Monster layers
+      this.collision.resolve(this.position, this.radius, this.moveDelta, CollisionMask.Player);
     } else {
       this.position.add(this.moveDelta);
     }
