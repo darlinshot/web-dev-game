@@ -22,6 +22,13 @@ export interface MutableVector2 {
 
 export type IntentBindings = Readonly<Record<InputIntent, readonly string[]>>;
 
+export type MovementBindings = Readonly<{
+  left: readonly string[];
+  right: readonly string[];
+  forward: readonly string[];
+  backward: readonly string[];
+}>;
+
 export const DEFAULT_INTENT_BINDINGS: IntentBindings = {
   interact: ["KeyE"],
   sprint: ["ShiftLeft", "ShiftRight"],
@@ -29,7 +36,7 @@ export const DEFAULT_INTENT_BINDINGS: IntentBindings = {
   cancel: ["Escape"],
 };
 
-export const MOVEMENT_BINDINGS = {
+export const DEFAULT_MOVEMENT_BINDINGS: MovementBindings = {
   left: ["KeyA", "ArrowLeft"],
   right: ["KeyD", "ArrowRight"],
   forward: ["KeyW", "ArrowUp"],
@@ -39,11 +46,14 @@ export const MOVEMENT_BINDINGS = {
 export interface PlayerInputOptions {
   /** Override individual intent bindings; omitted intents keep their defaults. */
   bindings?: Partial<Record<InputIntent, readonly string[]>>;
+  /** Override movement bindings; omitted axes keep their defaults. */
+  movementBindings?: Partial<MovementBindings>;
 }
 
 export class PlayerInput {
   private readonly source: IntentSource;
   private readonly bindings: IntentBindings;
+  private readonly movementBindings: MovementBindings;
 
   constructor(source: IntentSource, options: PlayerInputOptions = {}) {
     this.source = source;
@@ -52,6 +62,12 @@ export class PlayerInput {
       sprint: options.bindings?.sprint ?? DEFAULT_INTENT_BINDINGS.sprint,
       hide: options.bindings?.hide ?? DEFAULT_INTENT_BINDINGS.hide,
       cancel: options.bindings?.cancel ?? DEFAULT_INTENT_BINDINGS.cancel,
+    };
+    this.movementBindings = {
+      left: options.movementBindings?.left ?? DEFAULT_MOVEMENT_BINDINGS.left,
+      right: options.movementBindings?.right ?? DEFAULT_MOVEMENT_BINDINGS.right,
+      forward: options.movementBindings?.forward ?? DEFAULT_MOVEMENT_BINDINGS.forward,
+      backward: options.movementBindings?.backward ?? DEFAULT_MOVEMENT_BINDINGS.backward,
     };
   }
 
@@ -78,8 +94,8 @@ export class PlayerInput {
    * `x` is left/right, `y` is backward/forward (forward is positive).
    */
   readMove(out: MutableVector2): MutableVector2 {
-    const x = this.axis(MOVEMENT_BINDINGS.left, MOVEMENT_BINDINGS.right);
-    const y = this.axis(MOVEMENT_BINDINGS.backward, MOVEMENT_BINDINGS.forward);
+    const x = this.axis(this.movementBindings.left, this.movementBindings.right);
+    const y = this.axis(this.movementBindings.backward, this.movementBindings.forward);
     const lengthSq = x * x + y * y;
     const scale = lengthSq > 1 ? 1 / Math.sqrt(lengthSq) : 1;
     out.x = x * scale;
