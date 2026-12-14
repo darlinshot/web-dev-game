@@ -2,6 +2,9 @@ import * as THREE from "three";
 import { Node } from "./Node";
 import { Input } from "./Input";
 import { Signal } from "./Signal";
+import { Time } from "./Time";
+import { RenderHooks } from "./RenderHooks";
+import { ResourceTracker } from "./ResourceTracker";
 import type { CameraNode } from "../nodes/CameraNode";
 
 export interface SceneTreeOptions {
@@ -11,6 +14,21 @@ export interface SceneTreeOptions {
   maxFixedSubsteps?: number;
   /** Max frame delta in seconds. Default: 0.1. */
   maxDelta?: number;
+  /** Enable Three.js resource allocation tracking (dev only). */
+  trackResources?: boolean;
+  /** Options for resource tracker when enabled. */
+  resourceTrackerOptions?: {
+    /** Capture allocation stack traces (slower, more detailed). */
+    captureStacks?: boolean;
+    /** Maximum number of tracked resources (oldest removed). */
+    maxEntries?: number;
+  };
+  /** Mouse horizontal sensitivity multiplier (default: 1). */
+  mouseSensitivityX?: number;
+  /** Mouse vertical sensitivity multiplier (default: 1). */
+  mouseSensitivityY?: number;
+  /** Invert vertical mouse look (default: false). */
+  invertMouseY?: boolean;
 }
 
 /**
@@ -35,9 +53,20 @@ export class SceneTree {
   private readonly groups = new Map<string, Set<Node>>();
   private readonly freeQueue: Node[] = [];
 
+  /** Centralized time service. */
+  readonly time: Time;
+
+  /** Render lifecycle hooks (pre-render / post-render). */
+  readonly renderHooks: RenderHooks;
+
+  /** Optional resource tracker for development leak detection. */
+  readonly resourceTracker: ResourceTracker | null = null;
+
+  /** Registered input buffers for lifecycle management (pause/resume/dispose). */
+  private readonly inputBuffers: Set<{ clearAll(): void }> = new Set();
+
   private rafId: number | null = null;
   private lastTime = 0;
-  private accumulator = 0;
   private disposed = false;
   private warnedNoCamera = false;
   private resizeObserver: ResizeObserver | null = null;
@@ -49,20 +78,24 @@ export class SceneTree {
     const dt = Math.min((timeMs - this.lastTime) / 1000, this.options.maxDelta);
     this.lastTime = timeMs;
 
+    // Notify Time service of frame start
+    this.time._beginFrame(dt, this.paused);
+
     if (!this.paused) {
-      this.accumulator += dt;
+      this.time._setAccumulator(this.time.accumulator + dt);
       let steps = 0;
       while (
-        this.accumulator >= this.options.fixedDelta &&
+        this.time.accumulator >= this.options.fixedDelta &&
         steps < this.options.maxFixedSubsteps
       ) {
         this.root._fixedUpdate(this.options.fixedDelta);
-        this.accumulator -= this.options.fixedDelta;
+        this.time._setAccumulator(this.time.accumulator - this.options.fixedDelta);
+        this.time._recordFixedStep();
         steps += 1;
       }
       // Prevent unbounded accumulator growth when paused by load or debugger.
       if (steps === this.options.maxFixedSubsteps) {
-        this.accumulator = 0;
+        this.time._setAccumulator(0);
       }
 
       this.root._update(dt);
@@ -79,7 +112,26 @@ export class SceneTree {
       fixedDelta: options.fixedDelta ?? 1 / 60,
       maxFixedSubsteps: options.maxFixedSubsteps ?? 5,
       maxDelta: options.maxDelta ?? 0.1,
+      trackResources: options.trackResources ?? false,
+      resourceTrackerOptions: options.resourceTrackerOptions ?? {},
+      mouseSensitivityX: options.mouseSensitivityX ?? 1,
+      mouseSensitivityY: options.mouseSensitivityY ?? 1,
+      invertMouseY: options.invertMouseY ?? false,
     };
+
+    this.time = new Time({
+      fixedDelta: this.options.fixedDelta,
+      maxDelta: this.options.maxDelta,
+      maxFixedSubsteps: this.options.maxFixedSubsteps,
+    });
+
+    this.renderHooks = new RenderHooks();
+
+    // Optional resource tracker for development leak detection
+    if (options.trackResources) {
+      this.resourceTracker = new ResourceTracker(options.resourceTrackerOptions);
+      this.resourceTracker.setEnabled(true);
+    }
 
     this.scene = new THREE.Scene();
 
@@ -139,11 +191,26 @@ export class SceneTree {
     this._activeCamera = camera;
   }
 
+  /** Mouse horizontal sensitivity multiplier (default: 1). */
+  get mouseSensitivityX(): number {
+    return this.options.mouseSensitivityX;
+  }
+
+  /** Mouse vertical sensitivity multiplier (default: 1). */
+  get mouseSensitivityY(): number {
+    return this.options.mouseSensitivityY;
+  }
+
+  /** Whether vertical mouse look is inverted (default: false). */
+  get invertMouseY(): boolean {
+    return this.options.invertMouseY;
+  }
+
   /** Start the render/update loop. Idempotent. */
   start(): void {
     if (this.disposed || this.rafId !== null) return;
     this.lastTime = performance.now();
-    this.accumulator = 0;
+    this.time._reset();
     this.rafId = requestAnimationFrame(this.loop);
   }
 
@@ -152,6 +219,23 @@ export class SceneTree {
     if (this.rafId === null) return;
     cancelAnimationFrame(this.rafId);
     this.rafId = null;
+  }
+
+  /** Register an input buffer for lifecycle management. */
+  registerInputBuffer(buffer: { clearAll(): void }): void {
+    this.inputBuffers.add(buffer);
+  }
+
+  /** Unregister an input buffer. */
+  unregisterInputBuffer(buffer: { clearAll(): void }): void {
+    this.inputBuffers.delete(buffer);
+  }
+
+  /** Clear all registered input buffers. Called on pause/resume/dispose. */
+  clearInputBuffers(): void {
+    for (const buffer of this.inputBuffers) {
+      buffer.clearAll();
+    }
   }
 
   /**
@@ -210,7 +294,10 @@ export class SceneTree {
       return;
     }
     this.warnedNoCamera = false;
+
+    this.renderHooks._firePreRender(this.renderer, this.scene, camNode.camera);
     this.renderer.render(this.scene, camNode.camera);
+    this.renderHooks._firePostRender(this.renderer, this.scene, camNode.camera);
   }
 
   private _handleResize(): void {
@@ -244,6 +331,8 @@ export class SceneTree {
     this.activeCamera = null;
     this.input.dispose();
     this.resized.disconnectAll();
+    this.renderHooks.clear();
+    this.resourceTracker?.clear();
 
     this.renderer.renderLists.dispose();
     this.renderer.dispose();
