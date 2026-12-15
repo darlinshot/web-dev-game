@@ -47,6 +47,10 @@ export function GameCanvas({ t, onSessionReady, onExit, mouseSensitivityX, mouse
         invertMouseY: invertMouseY,
       });
       session.start();
+      // DEBUG: expose session globally for diagnostics
+      if (import.meta.env.DEV) {
+        (window as unknown as { __gameSession?: GameSession }).__gameSession = session;
+      }
       // Enter pointer lock so mouse look works; the session owns the engine.
       session.requestPointerLock();
       // Browsers require a user gesture and may drop the lock (e.g. Esc), so
@@ -78,6 +82,13 @@ export function GameCanvas({ t, onSessionReady, onExit, mouseSensitivityX, mouse
     return () => {
       if (relock) container.removeEventListener("click", relock);
       onSessionReadyRef.current(null);
+      // Clean up debug global
+      if (import.meta.env.DEV) {
+        const globalWindow = window as unknown as { __gameSession?: GameSession };
+        if (globalWindow.__gameSession === session) {
+          delete globalWindow.__gameSession;
+        }
+      }
       try {
         session?.dispose();
       } catch (error) {

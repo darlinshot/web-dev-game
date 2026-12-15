@@ -33,6 +33,8 @@ export interface GameSession {
   setObjectiveCallback(callback: (snapshot: ObjectiveSnapshot | null) => void): void;
   /** Stop the loop and release every engine-owned resource. Idempotent. */
   dispose(): void;
+  /** DEBUG: Access to the internal SceneTree for diagnostics. */
+  readonly debugTree?: SceneTree;
 }
 
 /**
@@ -86,6 +88,9 @@ export function createGameSession(
     },
     get disposed() {
       return disposed;
+    },
+    get debugTree() {
+      return tree;
     },
     start(): void {
       if (disposed) return;

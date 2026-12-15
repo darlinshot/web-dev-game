@@ -62,6 +62,9 @@ export class SceneTree {
   /** Optional resource tracker for development leak detection. */
   readonly resourceTracker: ResourceTracker | null = null;
 
+  /** DEBUG: Collision world reference for diagnostics (set by level). */
+  collisionWorld: import("../collision/CollisionWorld").CollisionWorld | null = null;
+
   /** Registered input buffers for lifecycle management (pause/resume/dispose). */
   private readonly inputBuffers: Set<{ clearAll(): void }> = new Set();
 
