@@ -29,4 +29,5 @@ export { ObjectiveManager } from "./ObjectiveManager";
 export { FuelPumpNode, FUEL_DURATION_S } from "./FuelPumpNode";
 export type { FuelPumpNodeOptions, FuelPumpState } from "./FuelPumpNode";
 export { ShelfNode, ARRANGE_COOLDOWN_S } from "./ShelfNode";
-export type { ShelfNodeOptions } from "./ShelfNode";
+export type { ShelfNodeOptions } from "./ShelfNode";export { GasStationNode } from "./GasStationNode";
+export type { GasStationNodeOptions } from "./GasStationNode";

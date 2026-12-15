@@ -1,8 +1,23 @@
 import * as THREE from "three";
 import { Node } from "../core/Node";
 import { InteractableNode } from "./Interactable";
+import type { CollisionWorld } from "../collision/CollisionWorld";
 
-const MAX_RANGE = 3; // units
+export interface InteractionSystemOptions {
+  /** Maximum interaction distance in world units. Default: 3. */
+  maxRange?: number;
+  /** Collision layer mask for interaction raycasting. Default: all layers. */
+  layerMask?: number;
+}
+
+export interface InteractionProgress {
+  /** The interactable currently being interacted with, or null. */
+  target: InteractableNode | null;
+  /** Progress value [0, 1] for multi-step interactions. */
+  progress: number;
+  /** Whether an interaction is currently in progress. */
+  isInteracting: boolean;
+}
 
 export class InteractionSystem extends Node {
   currentTarget: InteractableNode | null = null;
@@ -10,9 +25,34 @@ export class InteractionSystem extends Node {
   private _lastTarget: InteractableNode | null = null;
   private _lastDescription: string | null = null;
 
-  constructor(onTargetChange: (description: string | null) => void) {
+  private readonly _maxRange: number;
+  private readonly _layerMask: number;
+  private readonly _collisionWorld: CollisionWorld | null = null;
+  private readonly _interactionProgress: InteractionProgress = {
+    target: null,
+    progress: 0,
+    isInteracting: false,
+  };
+
+  private readonly _tmpDirection = new THREE.Vector3();
+  private readonly _tmpOrigin = new THREE.Vector3();
+
+  constructor(
+    onTargetChange: (description: string | null) => void,
+    options: InteractionSystemOptions = {},
+  ) {
     super("InteractionSystem");
     this._onTargetChange = onTargetChange;
+    this._maxRange = options.maxRange ?? 3;
+    this._layerMask = options.layerMask ?? 0xFFFFFFFF;
+  }
+
+  /**
+   * Set the CollisionWorld for raycasting-based interaction detection.
+   * Must be called before the system is used for reliable interaction detection.
+   */
+  setCollisionWorld(collisionWorld: CollisionWorld): void {
+    (this as unknown as { _collisionWorld: CollisionWorld | null })._collisionWorld = collisionWorld;
   }
 
   /**
@@ -28,6 +68,72 @@ export class InteractionSystem extends Node {
     return null;
   }
 
+  /**
+   * Get the current interaction progress state.
+   */
+  getInteractionProgress(): Readonly<InteractionProgress> {
+    return this._interactionProgress;
+  }
+
+  /**
+   * Check if an interaction is currently in progress.
+   */
+  isInteracting(): boolean {
+    return this._interactionProgress.isInteracting;
+  }
+
+  /**
+   * Start a multi-step interaction with the current target.
+   * Returns true if an interaction was started.
+   */
+  startInteraction(): boolean {
+    if (!this.currentTarget || this._interactionProgress.isInteracting) {
+      return false;
+    }
+    this._interactionProgress.target = this.currentTarget;
+    this._interactionProgress.progress = 0;
+    this._interactionProgress.isInteracting = true;
+    return true;
+  }
+
+  /**
+   * Advance the current interaction by the given amount.
+   * Returns true if the interaction completed.
+   */
+  advanceInteraction(delta: number): boolean {
+    if (!this._interactionProgress.isInteracting || !this._interactionProgress.target) {
+      return false;
+    }
+    this._interactionProgress.progress = Math.min(1, this._interactionProgress.progress + delta);
+    if (this._interactionProgress.progress >= 1) {
+      this._interactionProgress.isInteracting = false;
+      this._interactionProgress.progress = 1;
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Cancel the current interaction.
+   */
+  cancelInteraction(): void {
+    this._interactionProgress.target = null;
+    this._interactionProgress.progress = 0;
+    this._interactionProgress.isInteracting = false;
+  }
+
+  /**
+   * Complete the current interaction by calling the target's interact() method.
+   */
+  completeInteraction(): void {
+    if (this._interactionProgress.target) {
+      this._interactionProgress.target.interact();
+    }
+    this._interactionProgress.target = null;
+    this._interactionProgress.progress = 0;
+    this._interactionProgress.isInteracting = false;
+  }
+
   protected override onFixedUpdate(dt: number): void {
     super.onFixedUpdate(dt);
 
@@ -39,60 +145,82 @@ export class InteractionSystem extends Node {
     }
 
     const camera = cameraNode.camera;
-    const direction = new THREE.Vector3();
-    camera.getWorldDirection(direction);
 
-    // Create raycaster from camera position along direction, maxRange
-    const raycaster = new THREE.Raycaster(
-      camera.position,
-      direction,
-      0, // near
-      MAX_RANGE as number
-    );
+    // Update camera world position and direction
+    camera.getWorldPosition(this._tmpOrigin);
+    camera.getWorldDirection(this._tmpDirection);
 
-    // Get all intersections with the scene
-    const intersects = raycaster.intersectObjects(this.tree?.scene.children || [], true);
-
-    // Sort by distance (closest first)
-    intersects.sort((a, b) => a.distance - b.distance);
-
-    // Find the first non-obstructed InteractableNode
+    // Use CollisionWorld raycast if available, otherwise fall back to Three.js scene
     let newTarget: InteractableNode | null = null;
     let newDescription: string | null = null;
 
-    for (const intersect of intersects) {
-      // Walk up the parent chain to find the nearest InteractableNode ancestor.
-      // Hit geometry is often a child MeshNode; userData.node points to the MeshNode,
-      // not the parent InteractableNode (DoorNode, LightSwitchNode, etc.).
-      const hitNode = intersect.object.userData.node;
-      const ancestor = this._findInteractableAncestor(hitNode);
-      if (!ancestor) continue;
-      if (!ancestor.canInteract()) continue;
+    if (this._collisionWorld) {
+      // Use CollisionWorld raycast for reliable interaction detection
+      const raycastResult = this._collisionWorld.raycast(
+        { x: this._tmpOrigin.x, z: this._tmpOrigin.z },
+        { x: this._tmpDirection.x, z: this._tmpDirection.z },
+        this._maxRange,
+        this._layerMask,
+      );
 
-      // Check obstruction: are there any non-interactable objects between camera and this target?
-      // Since intersects is sorted by distance, any intersection with distance < intersect.distance
-      // is in front of this target.
-      let obstructed = false;
-      for (const other of intersects) {
-        if (other.distance >= intersect.distance) break; // No more closer intersections
-        // other is strictly closer than the candidate
-        const otherHitNode = other.object.userData.node;
-        const otherAncestor = this._findInteractableAncestor(otherHitNode);
-        // Treat as obstruction only if there is NO InteractableNode ancestor.
-        // If the closer object has an InteractableNode ancestor, it is not an obstruction
-        // (the ray is hitting through an interactable hierarchy).
-        if (!otherAncestor) {
-          obstructed = true;
-          break;
+      if (raycastResult.hit && raycastResult.handle !== null) {
+        // Find the InteractableNode that owns the hit collision handle
+        const interactables = this.tree?.getGroup("interactables") || [];
+        for (const node of interactables) {
+          if (node instanceof InteractableNode && node.canInteract()) {
+            // Check if this interactable owns the hit collision handle
+            if (node.ownsCollisionHandle(raycastResult.handle)) {
+              newTarget = node;
+              newDescription = node.getDescription();
+              break;
+            }
+          }
         }
-        // If otherAncestor exists, it is not an obstruction;
-        // continue checking earlier intersections.
+      }
+    } else {
+      // Fallback to Three.js scene graph raycasting
+      const cameraNode = this.tree?.activeCamera;
+      if (!cameraNode) {
+        this._resetTarget();
+        return;
       }
 
-      if (!obstructed) {
-        newTarget = ancestor;
-        newDescription = ancestor.getDescription();
-        break;
+      const camera = cameraNode.camera;
+      const direction = new THREE.Vector3();
+      camera.getWorldDirection(direction);
+
+      const raycaster = new THREE.Raycaster(
+        camera.position,
+        direction,
+        0,
+        this._maxRange,
+      );
+
+      const intersects = raycaster.intersectObjects(this.tree?.scene.children || [], true);
+      intersects.sort((a, b) => a.distance - b.distance);
+
+      for (const intersect of intersects) {
+        const hitNode = intersect.object.userData.node;
+        const ancestor = this._findInteractableAncestor(hitNode);
+        if (!ancestor) continue;
+        if (!ancestor.canInteract()) continue;
+
+        let obstructed = false;
+        for (const other of intersects) {
+          if (other.distance >= intersect.distance) break;
+          const otherHitNode = other.object.userData.node;
+          const otherAncestor = this._findInteractableAncestor(otherHitNode);
+          if (!otherAncestor) {
+            obstructed = true;
+            break;
+          }
+        }
+
+        if (!obstructed) {
+          newTarget = ancestor;
+          newDescription = ancestor.getDescription();
+          break;
+        }
       }
     }
 

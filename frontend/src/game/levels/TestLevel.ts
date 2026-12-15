@@ -1,20 +1,20 @@
 import * as THREE from "three";
 import { SceneTree } from "../core/SceneTree";
 import { CollisionWorld } from "../collision/CollisionWorld";
+import { CollisionLayer } from "../collision/CollisionLayers";
 import { CameraNode } from "../nodes/CameraNode";
 import { Character } from "../nodes/Character";
 import { FollowTarget } from "../nodes/FollowTarget";
 import { LightNode } from "../nodes/LightNode";
 import { MeshNode } from "../nodes/MeshNode";
-import { ModelNode } from "../nodes/ModelNode";
 import { Skybox } from "../nodes/Skybox";
-import { Spin } from "../nodes/Spin";
 import { InteractionSystem } from "../nodes/InteractionSystem";
 import { DoorNode } from "../nodes/DoorNode";
 import { LightSwitchNode } from "../nodes/LightSwitchNode";
 import { ObjectiveManager } from "../nodes/ObjectiveManager";
 import { FuelPumpNode } from "../nodes/FuelPumpNode";
 import { ShelfNode } from "../nodes/ShelfNode";
+import { GasStationNode } from "../nodes/GasStationNode";
 import { InputMapper, InputBuffer } from "../input";
 import { createNightOneTaskDefinitions } from "../objectives/objectiveTracker";
 
@@ -27,12 +27,20 @@ const DRIVER_CAPSULE_HEIGHT = 1.8;
 const DRIVER_CAPSULE_RADIUS = 0.35;
 
 /**
- * Builds a small demo level that exercises the node system:
- * skybox, lights, a ground, static obstacles, a controllable character,
- * a first-person camera, an interaction system with door/light-switch,
- * and an objective system with fuel pumps and shelf.
- * Calls the onTargetChange callback when interaction targets change.
- * Calls the onObjectiveChange callback when objective snapshots change.
+ * Builds the Night 1 level using the real gas station asset.
+ * The asset provides visual environment; gameplay collision and interactables
+ * are added explicitly to match the asset's structure.
+ *
+ * Asset coordinates (meters, Y-up, origin at scene root):
+ * - Store building (6twelve): center ~ (3.5, 1.8, -19.9), spans x[-2.6,11] z[-29,-14]
+ * - Canopy: center ~ (5.7, 7.1, 3.9), spans x[-5,16.5] z[-4.5,12.2]
+ * - Main door (Door): at (8.85, 1.27, -24.57), size ~1.8m wide x 2.5m tall
+ * - Side door (Door_03): at (5.72, 1.37, -14.29), size ~1.8m wide x 2.5m tall
+ * - Fuel pumps: four at (±1.18, 1.5, 1.21) and (±1.18, 1.5, 6.64) and (12.84, 1.5, 1.21) and (12.84, 1.5, 6.64)
+ * - Shelves: rows at x≈1.5 and x≈4.0, z from -14.7 to -24.3
+ * - Counter/Desk: at (7.1, 0.77, -25.15)
+ * - Ground: at y=0 (AsphaltDamaged, Sidewalk, Road)
+ *
  * @param onTargetChange called when the current interaction target description changes
  * @param onObjectiveChange called when the objective snapshot changes
  */
@@ -43,80 +51,132 @@ export function buildTestLevel(
 ): void {
   const root = tree.root;
 
+  // Sky and atmosphere
   root.addChild(
     new Skybox("Sky", {
       kind: "gradient",
-      top: 0x7ec8ff,
-      bottom: 0xf2e6d0,
+      top: 0x1a1714,
+      bottom: 0x3a2e22,
     }),
   );
 
+  // PS1-horror atmosphere: dark, foggy night.
+  tree.scene.fog = new THREE.Fog(0x0b0908, 8, 45);
+  tree.scene.background = new THREE.Color(0x050607);
+
   const ambient = new LightNode("Ambient", {
     kind: "ambient",
-    color: 0xffffff,
-    intensity: 0.45,
+    color: 0x7a6a58,
+    intensity: 0.18,
   });
   root.addChild(ambient);
 
   const sun = new LightNode("Sun", {
     kind: "directional",
-    color: 0xfff2cc,
-    intensity: 1.2,
+    color: 0x8fa3b8,
+    intensity: 0.25,
     castShadow: true,
-    shadowMapSize: 2048,
-    shadowCameraSize: 12,
+    shadowMapSize: 1024,
+    shadowCameraSize: 24,
   });
-  sun.position.set(6, 10, 4);
-  // Point the directional light toward the origin/play area.
+  // Position sun to light the forecourt and store front
+  sun.position.set(10, 15, -5);
   if (sun.light instanceof THREE.DirectionalLight) {
-    sun.light.target.position.set(0, 0, 0);
+    sun.light.target.position.set(5, 0, -10);
   }
   root.addChild(sun);
 
-  const ground = MeshNode.plane(40, 40, 0x6b8e62, { receiveShadow: true });
-  ground.rotation.x = -Math.PI / 2;
-  ground.name = "Ground";
-  root.addChild(ground);
+  // Warm forecourt practical light (amber sodium feel) - under canopy
+  const forecourtLamp = new LightNode("ForecourtLamp", {
+    kind: "point",
+    color: 0xffb35c,
+    intensity: 18,
+    distance: 30,
+    decay: 2,
+    castShadow: true,
+    shadowMapSize: 512,
+  });
+  forecourtLamp.position.set(5, 5, 2);
+  root.addChild(forecourtLamp);
 
-  // Static XZ collision shared by the player. Add every solid prop here.
+  // Additional lamp near store entrance
+  const entranceLamp = new LightNode("EntranceLamp", {
+    kind: "point",
+    color: 0xffaa44,
+    intensity: 12,
+    distance: 20,
+    decay: 2,
+    castShadow: true,
+    shadowMapSize: 512,
+  });
+  entranceLamp.position.set(8, 4, -20);
+  root.addChild(entranceLamp);
+
+  // Load the real gas station asset (visual only - no gameplay collision from mesh)
+  const gasStation = new GasStationNode("GasStationEnvironment", {
+    applyPs1Treatment: true,
+    position: [0, 0, 0],
+    rotationY: 0,
+    scale: 1,
+  });
+  root.addChild(gasStation);
+
+  // Static XZ collision world for player movement
   const collision = new CollisionWorld();
 
-  const addStaticBox = (
-    name: string,
-    position: [number, number, number],
-    size: [number, number, number],
-    color: number,
-  ): void => {
-    const mesh = MeshNode.box(size, color, { castShadow: true, receiveShadow: true });
-    mesh.name = name;
-    mesh.position.set(position[0], position[1], position[2]);
-    root.addChild(mesh);
-    collision.addBox(position[0], position[2], size[0], size[2]);
-  };
+  // ============================================================
+  // COLLISION: Building structure (based on asset bounds)
+  // ============================================================
 
-  // Perimeter walls keep the player inside the greybox play area.
-  addStaticBox("WallNorth", [0, 1.5, -9], [18, 3, 0.5], 0x5f6459);
-  addStaticBox("WallSouth", [0, 1.5, 9], [18, 3, 0.5], 0x5f6459);
-  addStaticBox("WallWest", [-9, 1.5, 0], [0.5, 3, 18], 0x5f6459);
-  addStaticBox("WallEast", [9, 1.5, 0], [0.5, 3, 18], 0x5f6459);
+  // Store building walls (6twelve bounds: x[-2.6,11] z[-29.2,-13.6], floor at y≈0.12)
+  // North wall (back of store)
+  collision.addBox(4.2, -21.4, 13.6, 0.6, CollisionLayer.World);
+  // South wall (front of store, with door openings)
+  collision.addBox(4.2, -14.2, 2.0, 0.6, CollisionLayer.World);  // left of main door
+  collision.addBox(10.5, -14.2, 1.0, 0.6, CollisionLayer.World); // right of main door
+  // West wall
+  collision.addBox(-2.6, -21.4, 0.6, 15.6, CollisionLayer.World);
+  // East wall
+  collision.addBox(11.0, -21.4, 0.6, 15.6, CollisionLayer.World);
 
-  addStaticBox("Pillar", [3, 1, -2], [1, 2, 1], 0x8aa0b8);
-  addStaticBox("Crate", [-4, 0.75, 1], [1.5, 1.5, 1.5], 0x9a7b4f);
+  // Canopy pillars (four corners, approx from asset)
+  // Pillar at (-0.97, 0.53, -1.01) - near store corner
+  collision.addBox(-1.0, -1.0, 1.0, 1.0, CollisionLayer.World);
+  // Pillar at (13.05, 3.55, 3.87) - far corner
+  collision.addBox(13.0, 3.9, 1.0, 1.0, CollisionLayer.World);
+  // Two more canopy pillars (estimated from canopy bounds x[-5,16.5] z[-4.5,12.2])
+  collision.addBox(-5.0, -4.5, 1.0, 1.0, CollisionLayer.World);
+  collision.addBox(16.5, 12.2, 1.0, 1.0, CollisionLayer.World);
 
-  const cube = MeshNode.box(1.5, 0xff7a59, { castShadow: true, receiveShadow: true });
-  cube.name = "SpinningCube";
-  cube.position.set(-3, 1.2, 0);
-  cube.addChild(new Spin("Spin", "y", 1.5));
-  root.addChild(cube);
-  collision.addBox(-3, 0, 1.5, 1.5);
+  // Pump island collision (around the four pumps)
+  // Pump group 1: (-1.18, 1.21) and (-1.18, 6.64)
+  collision.addBox(-1.2, 3.9, 2.5, 6.0, CollisionLayer.World);
+  // Pump group 2: (12.84, 1.21) and (12.84, 6.64)
+  collision.addBox(12.8, 3.9, 2.5, 6.0, CollisionLayer.World);
 
-  // Input mapper for runtime remappable bindings
+  // Store interior boundaries (prevent player from walking through shelves/counter)
+  // Counter area at z≈-25
+  collision.addBox(7.1, -25.2, 2.0, 1.0, CollisionLayer.World);
+  // Shelf rows (two rows at x≈1.5 and x≈4.0, spanning z -14.7 to -24.3)
+  collision.addBox(1.5, -19.5, 2.5, 9.6, CollisionLayer.World);  // left shelf row
+  collision.addBox(4.0, -19.5, 2.5, 9.6, CollisionLayer.World);  // right shelf row
+
+  // Perimeter bounds (keep player in playable area)
+  // Large box around the whole station area
+  collision.addBox(5.5, -10, 30, 2.0, CollisionLayer.World);   // North far boundary
+  collision.addBox(5.5, 20, 30, 2.0, CollisionLayer.World);    // South far boundary
+  collision.addBox(-20, 5, 2.0, 30, CollisionLayer.World);     // West far boundary
+  collision.addBox(30, 5, 2.0, 30, CollisionLayer.World);      // East far boundary
+
+  // ============================================================
+  // INPUT & CHARACTER
+  // ============================================================
+
   const inputMapper = new InputMapper();
-  // Input buffer for reliable edge-triggered action consumption across fixed steps
   const inputBuffer = new InputBuffer();
-  // Register input buffer with SceneTree for lifecycle management (pause/resume/clear)
   tree.registerInputBuffer(inputBuffer);
 
+  // Player spawns near the store entrance, facing the door
   const character = new Character("Player", {
     speed: 5,
     sprintMultiplier: 1.6,
@@ -126,15 +186,11 @@ export function buildTestLevel(
   character.collision = collision;
   character.inputMapper = inputMapper;
   character.inputBuffer = inputBuffer;
-  character.position.set(0, 0, 2);
+  character.position.set(8, 0, -20); // Near main entrance, facing store
   root.addChild(character);
 
   const camera = new CameraNode("FollowCamera", { fov: 60, near: 0.1, far: 200 });
-  // First-person movement follows the camera yaw; the camera itself only
-  // reads mouse look while pointer-locked.
   character.headingSource = () => camera.heading;
-  // First-person: snap the eye to the player position plus eye height. Yaw and
-  // pitch still come from CameraNode's pointer-lock mouse look.
   camera.addChild(
     new FollowTarget("FollowTarget", character, {
       offset: new THREE.Vector3(0, EYE_HEIGHT, 0),
@@ -145,92 +201,171 @@ export function buildTestLevel(
   root.addChild(camera);
   camera.makeCurrent();
 
-  // Wire the interaction system for door/light-switch interaction.
-  const interactionSystem = new InteractionSystem(onTargetChange);
+  // ============================================================
+  // INTERACTION SYSTEM
+  // ============================================================
+
+  const interactionSystem = new InteractionSystem(onTargetChange, { maxRange: 3 });
+  interactionSystem.setCollisionWorld(collision);
   root.addChild(interactionSystem);
   character.interactionSystem = interactionSystem;
 
-  // Add a door node the player can interact with.
-  const door = new DoorNode("Door", {
-    description: "Open the wooden door",
+  // ============================================================
+  // DOORS (using real asset door positions)
+  // ============================================================
+
+  // Main entrance door (Door at 8.85, -24.57)
+  const mainDoor = new DoorNode("MainDoor", {
+    description: "Open the station door",
     collision: collision,
-    halfWidth: 1,
-    halfDepth: 0.5,
+    halfWidth: 0.9,  // ~1.8m wide
+    halfDepth: 0.25,
     color: 0x8b4513,
   });
-  door.position.set(2, 0, -5);
-  root.addChild(door);
+  mainDoor.position.set(8.85, 0, -24.57);
+  root.addChild(mainDoor);
 
-  // Add a light-switch node the player can interact with.
+  // Side/back door (Door_03 at 5.72, -14.29)
+  const sideDoor = new DoorNode("SideDoor", {
+    description: "Open the side door",
+    collision: collision,
+    halfWidth: 0.9,
+    halfDepth: 0.25,
+    color: 0x8b4513,
+  });
+  sideDoor.position.set(5.72, 0, -14.29);
+  root.addChild(sideDoor);
+
+  // ============================================================
+  // LIGHT SWITCH (interior, near counter)
+  // ============================================================
+
   const switchLight = new LightNode("SwitchLight", {
     kind: "point",
     color: 0xffffaa,
-    intensity: 2.0,
-    distance: 8,
+    intensity: 3.0,
+    distance: 12,
     decay: 2,
   });
-  switchLight.position.set(-5, 2, 2);
+  switchLight.position.set(7, 2, -24);
   root.addChild(switchLight);
 
   const lightSwitch = new LightSwitchNode("LightSwitch", {
-    description: "Toggle the lights",
+    description: "Toggle interior lights",
     light: switchLight,
     color: 0x333333,
   });
-  lightSwitch.position.set(-5, 0, 2);
+  lightSwitch.position.set(7, 0, -24);
   root.addChild(lightSwitch);
 
-  // --- Objective System ---
+  // ============================================================
+  // OBJECTIVE SYSTEM
+  // ============================================================
+
   const objectiveManager = new ObjectiveManager(
     createNightOneTaskDefinitions(),
     onObjectiveChange,
   );
   root.addChild(objectiveManager);
 
-  // Fuel Pump 1 (task: night1-fuel-pump-1, target: pump-1)
+  // ============================================================
+  // FUEL PUMPS (four pumps matching asset positions)
+  // ============================================================
+
+  // Pump 1: left island, front (-1.18, 1.21)
   const pump1 = new FuelPumpNode("Pump1", {
-    description: "Fuel pump",
+    description: "Fuel pump 1",
     taskId: "night1-fuel-pump-1",
     targetId: "pump-1",
     objectiveManager,
     color: 0xcc3333,
   });
-  pump1.position.set(3, 0, 3);
+  pump1.position.set(-1.18, 0, 1.21);
   root.addChild(pump1);
-  // Pump collision (static)
-  collision.addBox(3, 3, 1.2, 1.2);
-  // Static greybox driver capsule at pump 1
+  const pump1Handle = collision.addBox(-1.18, 1.21, 1.2, 1.2);
+  pump1.registerCollisionHandle(pump1Handle);
+
   const driver1 = MeshNode.capsule(DRIVER_CAPSULE_RADIUS, DRIVER_CAPSULE_HEIGHT, 4, 12, 0x444444, {
     castShadow: true,
     receiveShadow: true,
   });
-  driver1.position.set(3, DRIVER_CAPSULE_HEIGHT / 2, 4.5);
+  driver1.position.set(-1.18, DRIVER_CAPSULE_HEIGHT / 2, 2.7);
   driver1.name = "Driver1";
   root.addChild(driver1);
-  collision.addBox(3, 4.5, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2);
+  collision.addBox(-1.18, 2.7, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2, CollisionLayer.World);
 
-  // Fuel Pump 2 (task: night1-fuel-pump-2, target: pump-2)
+  // Pump 2: left island, back (-1.18, 6.64)
   const pump2 = new FuelPumpNode("Pump2", {
-    description: "Fuel pump",
+    description: "Fuel pump 2",
     taskId: "night1-fuel-pump-2",
     targetId: "pump-2",
     objectiveManager,
     color: 0xcc3333,
   });
-  pump2.position.set(5, 0, 3);
+  pump2.position.set(-1.18, 0, 6.64);
   root.addChild(pump2);
-  collision.addBox(5, 3, 1.2, 1.2);
-  // Static greybox driver capsule at pump 2
+  const pump2Handle = collision.addBox(-1.18, 6.64, 1.2, 1.2);
+  pump2.registerCollisionHandle(pump2Handle);
+
   const driver2 = MeshNode.capsule(DRIVER_CAPSULE_RADIUS, DRIVER_CAPSULE_HEIGHT, 4, 12, 0x444444, {
     castShadow: true,
     receiveShadow: true,
   });
-  driver2.position.set(5, DRIVER_CAPSULE_HEIGHT / 2, 4.5);
+  driver2.position.set(-1.18, DRIVER_CAPSULE_HEIGHT / 2, 8.1);
   driver2.name = "Driver2";
   root.addChild(driver2);
-  collision.addBox(5, 4.5, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2);
+  collision.addBox(-1.18, 8.1, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2, CollisionLayer.World);
 
-  // Shelf 1 (task: night1-arrange-shelf-1, target: shelf-1)
+  // Pump 3: right island, front (12.84, 1.21)
+  const pump3 = new FuelPumpNode("Pump3", {
+    description: "Fuel pump 3",
+    taskId: "night1-fuel-pump-3",
+    targetId: "pump-3",
+    objectiveManager,
+    color: 0xcc3333,
+  });
+  pump3.position.set(12.84, 0, 1.21);
+  root.addChild(pump3);
+  const pump3Handle = collision.addBox(12.84, 1.21, 1.2, 1.2);
+  pump3.registerCollisionHandle(pump3Handle);
+
+  const driver3 = MeshNode.capsule(DRIVER_CAPSULE_RADIUS, DRIVER_CAPSULE_HEIGHT, 4, 12, 0x444444, {
+    castShadow: true,
+    receiveShadow: true,
+  });
+  driver3.position.set(12.84, DRIVER_CAPSULE_HEIGHT / 2, 2.7);
+  driver3.name = "Driver3";
+  root.addChild(driver3);
+  collision.addBox(12.84, 2.7, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2, CollisionLayer.World);
+
+  // Pump 4: right island, back (12.84, 6.64)
+  const pump4 = new FuelPumpNode("Pump4", {
+    description: "Fuel pump 4",
+    taskId: "night1-fuel-pump-4",
+    targetId: "pump-4",
+    objectiveManager,
+    color: 0xcc3333,
+  });
+  pump4.position.set(12.84, 0, 6.64);
+  root.addChild(pump4);
+  const pump4Handle = collision.addBox(12.84, 6.64, 1.2, 1.2);
+  pump4.registerCollisionHandle(pump4Handle);
+
+  const driver4 = MeshNode.capsule(DRIVER_CAPSULE_RADIUS, DRIVER_CAPSULE_HEIGHT, 4, 12, 0x444444, {
+    castShadow: true,
+    receiveShadow: true,
+  });
+  driver4.position.set(12.84, DRIVER_CAPSULE_HEIGHT / 2, 8.1);
+  driver4.name = "Driver4";
+  root.addChild(driver4);
+  collision.addBox(12.84, 8.1, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2, CollisionLayer.World);
+
+  // ============================================================
+  // SHELVES (inside store, matching asset shelf positions)
+  // ============================================================
+
+  // Shelf row 1: left side (x≈1.5), spans z -14.7 to -24.3
+  // Place three shelf units along this row
   const shelf1 = new ShelfNode("Shelf1", {
     description: "Store shelf",
     taskId: "night1-arrange-shelf-1",
@@ -239,111 +374,64 @@ export function buildTestLevel(
     itemCount: 3,
     color: 0x8a6d4b,
   });
-  shelf1.position.set(-5, 0, -3);
+  shelf1.position.set(1.5, 0, -17.0);
   root.addChild(shelf1);
-  // Shelf collision
-  collision.addBox(-5, -3, 2.5, 1.0);
+  const shelf1Handle = collision.addBox(1.5, -17.0, 2.5, 2.0);
+  shelf1.registerCollisionHandle(shelf1Handle);
 
-  // --- GLTF Model Test ---
-  // Create a simple GLTF programmatically for testing ModelNode
-  const testGltfScene = new THREE.Group();
-  testGltfScene.name = "TestModel";
-
-  const testMesh = new THREE.Mesh(
-    new THREE.ConeGeometry(0.5, 1.5, 8),
-    new THREE.MeshStandardMaterial({ color: 0xff6600, roughness: 0.5, metalness: 0.1 }),
-  );
-  testMesh.name = "TestCone";
-  testMesh.castShadow = true;
-  testMesh.receiveShadow = true;
-  testMesh.position.y = 0.75;
-  testGltfScene.add(testMesh);
-
-  const testGltf = {
-    scene: testGltfScene,
-    scenes: [testGltfScene],
-    cameras: [],
-    animations: [],
-    asset: { version: "2.0", generator: "TestLevel" },
-    parser: null as any,
-    userData: {},
-  };
-
-  const testModelResult = {
-    scene: testGltfScene,
-    animations: [],
-    gltf: testGltf,
-    url: "generated://test-model",
-  };
-
-  const testModel = new ModelNode("TestGLTFModel", testModelResult, {
-    ownsResources: true,
-    castShadow: true,
-    receiveShadow: true,
-    resourceTracker: tree.resourceTracker,
+  const shelf2 = new ShelfNode("Shelf2", {
+    description: "Store shelf",
+    taskId: "night1-arrange-shelf-2",
+    targetId: "shelf-2",
+    objectiveManager,
+    itemCount: 3,
+    color: 0x8a6d4b,
   });
-  testModel.position.set(6, 0, 0);
-  testModel.rotation.y = Math.PI / 4;
-  root.addChild(testModel);
-  // Collision is an explicit XZ box, independent of the visual cone geometry
-  // inside the ModelNode (ModelNode never derives collision from its meshes).
-  collision.addBox(6, 0, 1.5, 1.5);
+  shelf2.position.set(1.5, 0, -20.5);
+  root.addChild(shelf2);
+  const shelf2Handle = collision.addBox(1.5, -20.5, 2.5, 2.0);
+  shelf2.registerCollisionHandle(shelf2Handle);
 
-  // --- Animated GLTF Model Test ---
-  // Create an animated GLTF programmatically (rotating cube)
-  const animatedGltfScene = new THREE.Group();
-  animatedGltfScene.name = "AnimatedModel";
-
-  const animatedMesh = new THREE.Mesh(
-    new THREE.BoxGeometry(1, 1, 1),
-    new THREE.MeshStandardMaterial({ color: 0x66ff66, roughness: 0.3, metalness: 0.2 }),
-  );
-  animatedMesh.name = "AnimatedCube";
-  animatedMesh.castShadow = true;
-  animatedMesh.receiveShadow = true;
-  animatedMesh.position.y = 0.5;
-  animatedGltfScene.add(animatedMesh);
-
-  // Create a simple rotation animation (360 degrees over 4 seconds)
-  const times = [0, 4];
-  const values = [0, 0, 0, 0, 0, Math.PI * 2, 0, 0];
-  const track = new THREE.NumberKeyframeTrack(
-    "AnimatedCube.rotation[y]",
-    times,
-    values
-  );
-  const clip = new THREE.AnimationClip("RotateY", 4, [track]);
-  clip.name = "RotateY";
-
-  const animatedGltf = {
-    scene: animatedGltfScene,
-    scenes: [animatedGltfScene],
-    cameras: [],
-    animations: [clip],
-    asset: { version: "2.0", generator: "TestLevel" },
-    parser: null as any,
-    userData: {},
-  };
-
-  const animatedModelResult = {
-    scene: animatedGltfScene,
-    animations: [clip],
-    gltf: animatedGltf,
-    url: "generated://animated-model",
-  };
-
-  const animatedModel = new ModelNode("AnimatedGLTFModel", animatedModelResult, {
-    ownsResources: true,
-    castShadow: true,
-    receiveShadow: true,
-    resourceTracker: tree.resourceTracker,
+  // Shelf row 2: right side (x≈4.0), spans z -14.7 to -24.3
+  const shelf3 = new ShelfNode("Shelf3", {
+    description: "Store shelf",
+    taskId: "night1-arrange-shelf-3",
+    targetId: "shelf-3",
+    objectiveManager,
+    itemCount: 3,
+    color: 0x8a6d4b,
   });
-  animatedModel.position.set(-6, 0, 0);
-  root.addChild(animatedModel);
-  // Start the rotation animation automatically
-  animatedModel.playAnimation("RotateY", true);
-  // Collision box for the animated cube
-  collision.addBox(-6, 0, 1.5, 1.5);
+  shelf3.position.set(4.0, 0, -17.0);
+  root.addChild(shelf3);
+  const shelf3Handle = collision.addBox(4.0, -17.0, 2.5, 2.0);
+  shelf3.registerCollisionHandle(shelf3Handle);
+
+  const shelf4 = new ShelfNode("Shelf4", {
+    description: "Store shelf",
+    taskId: "night1-arrange-shelf-4",
+    targetId: "shelf-4",
+    objectiveManager,
+    itemCount: 3,
+    color: 0x8a6d4b,
+  });
+  shelf4.position.set(4.0, 0, -20.5);
+  root.addChild(shelf4);
+  const shelf4Handle = collision.addBox(4.0, -20.5, 2.5, 2.0);
+  shelf4.registerCollisionHandle(shelf4Handle);
+
+  // Counter shelf (near desk at z≈-25)
+  const counterShelf = new ShelfNode("CounterShelf", {
+    description: "Counter display",
+    taskId: "night1-arrange-counter",
+    targetId: "counter-1",
+    objectiveManager,
+    itemCount: 2,
+    color: 0x8a6d4b,
+  });
+  counterShelf.position.set(7.1, 0, -24.5);
+  root.addChild(counterShelf);
+  const counterHandle = collision.addBox(7.1, -24.5, 1.5, 1.0);
+  counterShelf.registerCollisionHandle(counterHandle);
 
   // Wire objective manager into character for interaction delegation
   character.interactionSystem = interactionSystem;

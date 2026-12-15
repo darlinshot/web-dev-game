@@ -146,12 +146,16 @@ export class DoorNode extends InteractableNode {
       sizeZ,
       CollisionLayer.Interaction, // Doors are interactable objects
     );
+    if (this._collisionHandle !== null) {
+      this.registerCollisionHandle(this._collisionHandle);
+    }
   }
 
   /** Remove the door's collision box (door open). Uses the stored handle. */
   private _removeCollision(): void {
     if (this._collisionHandle === null || !this.collision) return;
     this.collision.removeBox(this._collisionHandle);
+    this.unregisterCollisionHandle(this._collisionHandle);
     this._collisionHandle = null;
   }
 
