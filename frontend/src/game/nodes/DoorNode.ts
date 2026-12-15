@@ -28,9 +28,10 @@ const DOOR_CLOSED_ANGLE = 0;
  *
  * State machine: closed <-> open.
  * - While closed, the door blocks movement through a CollisionWorld box
- *   (registered via addBox, removed via removeBox using the returned handle).
- * - While open, the collision box is removed and the door mesh swings open
- *   with a smooth rotation interpolation driven in onUpdate.
+ *   on the Interaction layer (included in player's collision mask).
+ * - While open, the collision box remains but is moved to the Trigger layer
+ *   so it no longer blocks movement but still registers for interaction raycasts.
+ * - The door mesh swings open with a smooth rotation interpolation driven in onUpdate.
  */
 export class DoorNode extends InteractableNode {
   private _isOpen = false;
@@ -38,6 +39,7 @@ export class DoorNode extends InteractableNode {
   private readonly collision: CollisionWorld | null;
   private readonly halfWidth: number;
   private readonly halfDepth: number;
+  private readonly _collisionDepth: number;
   private readonly doorMesh: MeshNode;
   /** Current visual rotation angle (radians). */
   private doorAngle = DOOR_CLOSED_ANGLE;
@@ -59,15 +61,16 @@ export class DoorNode extends InteractableNode {
     );
     this.doorMesh.position.y = 1.1;
     this.addChild(this.doorMesh);
+
+    // Collision depth is slightly larger than visual for more reliable raycasting
+    this._collisionDepth = this.halfDepth * 2 + 0.5; // visual depth + 0.5m padding
   }
 
   override onReady(): void {
     super.onReady();
     // The door starts closed: register its collision box now that the node
     // is in the tree and its position is valid.
-    if (!this._isOpen) {
-      this._addCollision();
-    }
+    this._addCollision();
   }
 
   /** Whether the door is currently open. */
@@ -104,19 +107,25 @@ export class DoorNode extends InteractableNode {
     }
   }
 
-  /** Open the door: remove the collision box and target the open angle. */
+  /** Open the door: change collision to Trigger layer (non-blocking) and target the open angle. */
   open(): void {
     if (this._isOpen) return;
     this._isOpen = true;
-    this._removeCollision();
+    // Change collision layer to Trigger so it doesn't block movement but still registers for raycasts
+    if (this._collisionHandle !== null && this.collision) {
+      this.collision.updateBox(this._collisionHandle, undefined, undefined, undefined, undefined, CollisionLayer.Trigger);
+    }
     this.doorTargetAngle = DOOR_OPEN_ANGLE;
   }
 
-  /** Close the door: add the collision box back and target the closed angle. */
+  /** Close the door: change collision back to Interaction layer (blocking) and target the closed angle. */
   close(): void {
     if (!this._isOpen) return;
     this._isOpen = false;
-    this._addCollision();
+    // Change collision layer back to Interaction so it blocks movement and registers for raycasts
+    if (this._collisionHandle !== null && this.collision) {
+      this.collision.updateBox(this._collisionHandle, undefined, undefined, undefined, undefined, CollisionLayer.Interaction);
+    }
     this.doorTargetAngle = DOOR_CLOSED_ANGLE;
   }
 
@@ -134,24 +143,24 @@ export class DoorNode extends InteractableNode {
     this.updateCollision();
   }
 
-  /** Register the door's collision box (door closed). Uses the handle. */
+  /** Register the door's collision box. Uses the handle. */
   private _addCollision(): void {
     if (this._collisionHandle !== null || !this.collision) return;
     const sizeX = this.halfWidth * 2;
-    const sizeZ = this.halfDepth * 2;
+    const sizeZ = this._collisionDepth;
     this._collisionHandle = this.collision.addBox(
       this.position.x,
       this.position.z,
       sizeX,
       sizeZ,
-      CollisionLayer.Interaction, // Doors are interactable objects
+      CollisionLayer.Interaction, // Doors are interactable objects (blocking when closed)
     );
     if (this._collisionHandle !== null) {
       this.registerCollisionHandle(this._collisionHandle);
     }
   }
 
-  /** Remove the door's collision box (door open). Uses the stored handle. */
+  /** Remove the door's collision box (cleanup on dispose). */
   private _removeCollision(): void {
     if (this._collisionHandle === null || !this.collision) return;
     this.collision.removeBox(this._collisionHandle);
@@ -159,14 +168,20 @@ export class DoorNode extends InteractableNode {
     this._collisionHandle = null;
   }
 
+  /** Clean up collision on dispose. */
+  override onDispose(): void {
+    this._removeCollision();
+    super.onDispose();
+  }
+
   /**
    * Update the door's collision box when the door moves (e.g., during animation).
    * Called during door swing animation to keep collision in sync with visual.
+   * Preserves the current layer (Interaction when closed, Trigger when open).
    */
   updateCollision(): void {
     if (this._collisionHandle === null || !this.collision) return;
-    // For simplicity, we use the same bounds - the door rotates but the collision
-    // box remains axis-aligned and covers the full swing arc
-    this.collision.updateBox(this._collisionHandle, this.position.x, this.position.z, undefined, undefined, CollisionLayer.Interaction);
+    // Preserve current layer - don't overwrite the Interaction/Trigger state
+    this.collision.updateBox(this._collisionHandle, this.position.x, this.position.z, undefined, undefined, undefined);
   }
 }
