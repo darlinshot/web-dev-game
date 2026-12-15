@@ -4220,3 +4220,66 @@ const counterHandle = collision.addBox(7.11, -25.15, 1.39, 0.76);
 - `retro-ps1-graphics` (PS1 material consistency preserved)
 
 ---
+
+---
+
+## 2026-12-15 — M1.5B.10: P0 GLB "disappeared" investigation (collision fixes preserved)
+
+**Status:** NOT REPRODUCED LOCALLY (GLB loads/renders in automated browser run) — manual desktop confirmation still required.
+
+### Trigger
+- User reported: "latest front entrance and cashier counter collision fixes are working, but the real gas station GLB model has disappeared again."
+- Constraint: restore actual processed GLB without breaking M1.5B.9 collision fixes; do not blindly redesign collision.
+
+### Phase 1 — Inspection (evidence)
+
+**Current diff / scope:** only `frontend/src/game/levels/TestLevel.ts` modified (collision/layout adjustments from M1.5B.9). No changes to:
+- `GasStationNode.ts` (still loads manifest -> processed GLB, applies PS1 treatment, attaches `ModelNode`)
+- `AssetLoader.ts` / `ModelNode.ts` (no change)
+- `manifest.json` (`/assets/models/gas-station/processed/gas-station.glb`)
+- PS1 materials/lighting/fog code
+
+**Asset presence:** `frontend/public/assets/models/gas-station/processed/gas-station.glb` exists (`15,134,736` bytes). Manifest present and points to processed GLB.
+
+**Level wiring:** `buildTestLevel()` still creates/adds `GasStationNode("GasStationEnvironment", { applyPs1Treatment: true, position:[0,0,0], rotationY:0, scale:1 })` before collision setup. No greybox replacement/fallback added.
+
+### Phase 2 — Runtime verification (headless Playwright/Chromium, production preview)
+
+Commands/run:
+- `bun run build` (pass)
+- `bun run preview -- --host 127.0.0.1 --port 4173`
+- Playwright (Chromium headless) navigated to preview, clicked "Start shift", waited for scene.
+
+Observed:
+- Network: `GET /assets/models/gas-station/manifest.json` 200, `GET /assets/models/gas-station/processed/gas-station.glb` 200.
+- Console: `[GasStationNode] Loaded asset: /assets/models/gas-station/processed/gas-station.glb (objects=1955)`; no page errors / no request failures.
+- DOM/WebGL: `canvasCount=1`, WebGL context available.
+- Screenshot pixel stats (non-black sampled pixels): home `49758/92160`, gameplay `77992/92160` (not a black screen). Gameplay screenshot saved during run: `/tmp/m159-game.png` (local temp artifact).
+
+**Conclusion:** In this environment I could **not reproduce** the GLB disappearance. Asset exists, manifest resolves, loader succeeds, model attaches (1955 objects), and game canvas renders.
+
+### Phase 3 — Collision fixes preserved (no revert)
+
+M1.5B.9 changes remain in `TestLevel.ts`:
+- South/front wall opening aligned to Frame_01/Door_03: left `x[-2.6,5.677]`, right `x[6.706,11.0]` at `z[-13.8,-13.4]`.
+- Front entrance (GLB Door_03 / Frame_01) aligned to real bounds: door center `(6.187,0,-14.249)`, halfWidth `0.471`, halfDepth `0.081`; jambs at frame edges `x[5.678,5.716]` and `x[6.658,6.706]`.
+- Large management cashier counter collision added: `addBox(8.039, -16.607, 0.913, 4.415, World)` matching `Management_Plaster_0/Marble_0` (`x[7.582,8.495] z[-18.815,-14.4]`).
+- MainDoor/interior door and SideDoor naming/behavior kept; no walls disabled.
+
+### Tests / build
+
+- `cd frontend && bun run typecheck` — PASS
+- `cd frontend && bun run build` — PASS
+- `cd frontend && bun test` — 205 pass / 1 fail (pre-existing locked `tests/signal.test.ts` "Cannot destroy a destroyed Signal.")
+
+### Remaining manual QA (required)
+
+Headless/screenshot check cannot fully prove first-person visual correctness or pointer-lock interactions. Desktop QA still needed:
+1. Confirm real gas station GLB is visibly rendered in gameplay (not greybox/fallback) after Menu → Gameplay → Menu → Gameplay remount.
+2. Front entrance (Door_03/Frame_01, south wall) opens/closes and is passable when open / blocks when closed.
+3. Large cashier/management counter blocks movement; player can navigate around it.
+4. MainDoor/interior door still behaves as before.
+
+### Files changed this step
+
+- `processing.md` (this entry only). No gameplay/rendering code changes required to restore GLB (not reproducible locally).

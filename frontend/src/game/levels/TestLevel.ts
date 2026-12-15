@@ -206,9 +206,11 @@ export function buildTestLevel(
   // Store building (6twelve) walls - spans x[-2.6, 11.0] z[-29.2, -13.6], floor at y≈0.12
   // North wall (back of store, solid) - at z ≈ -29.2
   collision.addBox(4.2, -29.2, 13.6, 0.6, CollisionLayer.World);
-  // South wall (front of store) - z = -13.6, with opening for side door at x≈5.7
-  collision.addBox(4.2, -13.6, 13.6, 0.4, CollisionLayer.World); // left section (x -2.6 to 5.0)
-  collision.addBox(11.0, -13.6, 0.6, 0.4, CollisionLayer.World); // right section (x 10.7 to 11.0)
+  // South wall (front of store) - z = -13.6.
+  // GLB: Door_03 (front entrance, Frame_01) opening at south wall is x[5.677, 6.706].
+  // Leave a gap for that opening only; keep wall solid elsewhere.
+  collision.addBox(1.539, -13.6, 8.277, 0.4, CollisionLayer.World); // left section: x[-2.6, 5.677]
+  collision.addBox(8.853, -13.6, 4.294, 0.4, CollisionLayer.World); // right section: x[6.706, 11.0]
   // West wall (left side) - x = -2.6, z from -29.2 to -13.6
   collision.addBox(-2.6, -21.4, 0.6, 15.6, CollisionLayer.World);
   // East wall (right side) - x = 11.0, z from -29.2 to -13.6
@@ -225,8 +227,13 @@ export function buildTestLevel(
   collision.addBox(12.8, 3.9, 2.5, 6.0, CollisionLayer.World);  // right island
 
   // Store interior collision - ONLY physical obstacles, not walkways
-  // Counter collision is now handled by CounterShelf's registered handle below.
-  // No explicit counter collision box needed here.
+  // Desk (back counter, GLB Desk_Metal_0): x[6.424,7.806] z[-25.531,-24.772] is handled
+  // by CounterShelf's registered collision handle below (matches visual bounds).
+  //
+  // Large management/cashier counter (GLB Management_Plaster_0/Marble_0):
+  // world bounds x[7.582,8.495] z[-18.815,-14.400] (size 0.913 x 4.415).
+  // This is a solid physical counter body on the east side of the store interior.
+  collision.addBox(8.039, -16.607, 0.913, 4.415, CollisionLayer.World);
 
   // Individual shelf collision boxes (each shelf unit ~2.4m wide x 0.63m deep)
   // Row 1 (left): x≈1.54, z centers at -14.68, -17.85, -17.44, -21.06, -20.66, -24.29
@@ -329,28 +336,26 @@ export function buildTestLevel(
   collision.addBox(8.89, -24.575, 0.04, 0.11, CollisionLayer.World);
   // Note: frame jamb collisions on World layer (always solid), not toggled with door
 
-  // Side/back door (Door_03 at 5.72, -14.29) - on side of store
-  // Visual door (Door_03_Metal_02/01/Glass): x[5.72±0.47], z[-14.29±0.05] → width ~0.94m
-  // Frame (Frame_01_Metal_02_0 at node 36): x[5.68, 6.71], z[-14.38, -14.23] → covers door at x=5.72
+  // Front entrance door (GLB Door_03 / Frame_01) on the store south/front wall.
+  // GLB world bounds (from actual processed model):
+  // - Door leaf (Door_03_Metal_02_0): x[5.716, 6.658] z[-14.330, -14.168] (0.942 x 0.162)
+  // - Frame (Frame_01_Metal_02_0):    x[5.677, 6.706] z[-14.381, -14.229] (1.029 x 0.152)
+  // DoorNode visual is a simple box; keep it aligned to the GLB door leaf bounds.
   const sideDoor = new DoorNode("SideDoor", {
-    description: "Open the side door",
+    description: "Open the front entrance door",
     collision: collision,
-    halfWidth: 0.47,  // visual door width ~0.94m
-    halfDepth: 0.025, // visual door depth ~0.05m
+    halfWidth: 0.471, // 0.942m leaf width
+    halfDepth: 0.081, // 0.162m leaf depth
     color: 0x8b4513,
   });
-  sideDoor.position.set(5.72, 0, -14.29);
+  sideDoor.position.set(6.187, 0, -14.249);
   root.addChild(sideDoor);
 
-  // SideDoor frame jambs collision (Frame_01_Metal_01_0 at node 36)
-  // Visual frame bounds: x[5.68, 6.71], z[-14.38, -14.23], y[0.08, 3.58]
-  // Doorway opening: x[5.25, 6.19] (door width 0.94m, center x=5.72)
-  // Door swings LEFT (negative x), clearing x < 5.25
-  // Frame collision should ONLY be on jambs (edges), not across doorway opening
-  // Left jamb: at doorway left edge x=5.25
-  collision.addBox(5.25, -14.305, 0.04, 0.15, CollisionLayer.World);
-  // Right jamb: at doorway right edge x=6.19
-  collision.addBox(6.19, -14.305, 0.04, 0.15, CollisionLayer.World);
+  // Front entrance frame jamb collisions only (keep opening passable).
+  // Left jamb covers frame edge x[5.677, 5.716].
+  collision.addBox(5.697, -14.305, 0.039, 0.152, CollisionLayer.World);
+  // Right jamb covers frame edge x[6.658, 6.706].
+  collision.addBox(6.682, -14.305, 0.048, 0.152, CollisionLayer.World);
   // Note: frame jamb collisions on World layer (always solid), not toggled with door
 
   // ============================================================
