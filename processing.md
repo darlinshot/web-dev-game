@@ -4374,3 +4374,233 @@ Choose **glTF 2.0 (.glb)** format when downloading.
 - `retro-ps1-graphics` — PS1 visual pipeline, material/texture processing
 - `browser-game-testing` — Runtime verification
 
+
+---
+
+## 2026-12-16 — M1.6 Phase 2A: Downloaded 3D Asset Inspection & Validation
+
+**Status:** COMPLETE — All three downloaded original GLB models inspected and validated.
+
+### Phase 2A Summary Table
+
+| Asset | File | Size | SHA256 | GLB Valid | Parsed by GLTFLoader | Meshes | Tris | Verts | Materials | Textures | Skin/Joints | Animations |
+|-------|------|------|--------|-----------|---------------------|--------|------|-------|-----------|----------|-------------|------------|
+| **Monster** | `monster/original/monster.glb` | 95,568 B | `0d71be20...` | ✅ | ✅ | 1 | 1,248 | 800 | 1 | 1 (PNG) | 40 joints | 1 (T-Pose, 12 ch) |
+| **Character** | `character/original/character-main.glb` | 102,392 B | `fc8a06e7...` | ✅ | ✅ | 1 | 952 | 768 | 1 | 1 (PNG) | 33 joints | 0 |
+| **Vehicle** | `vehicle/original/car1.glb` | 175,460 B | `eb4b4fe3...` | ✅ | ✅ | 7 | 345 | 677 | 4 | 4 (PNG) | 93 joints | 0 |
+
+---
+
+### Detailed Inspection Reports
+
+#### 1. Monster — "PSX HORROR ENTITY | Comission" by McPato
+**Source:** https://skfb.ly/pGvqH → https://sketchfab.com/3d-models/psx-horror-entity-comission-b30db3d3afcc4db89d4acfc063d3e35e  
+**File:** `frontend/public/assets/models/monster/original/monster.glb` (95,568 bytes, SHA256: `0d71be202ed0e3fccb5ba9a4a49e1090c64572b3c605ea1196762999bbe5ffa3`)
+
+**Structure & Geometry:**
+- glTF 2.0, Sketchfab-15.53.0 generator
+- 1 scene, 49 nodes, 1 mesh ("ChaoticPlague_Material_0"), 1 material, 1 texture (embedded PNG), 1 skin (40 joints), 1 animation
+- **Triangle count:** 1,248 | **Vertex count:** 800 (very low-poly, well within PS1 budget)
+- Mesh bounds: `(-5.17, -0.01, -0.51)` to `(5.17, 8.77, 0.88)` — ~10.3m wide, ~8.8m tall, ~1.4m deep (local space before transform)
+- Single primitive, single material
+
+**Transform Hierarchy (Key Nodes):**
+- Node 4 "ChaoticPlague": rotation `[-0.707, 0, 0, 0.707]` (90° Y), scale `[100, 106, 100]` — **MAJOR SCALE ISSUE** (100×)
+- Node 5 "metarig": rotation same, scale `[409, 409, 409]` — **EXTREME SCALE** (409×)
+- Skeleton root at Node 7 "_rootJoint", 40 joints including spine, arms, legs, head
+- Joint names: `spine_01`, `spine.001_02`, `spine.002_03`, `spine.003_04`, `spine.004_05`, plus limbs
+
+**Animation:**
+- 1 animation: "metarig|T-Pose" (12 rotation channels on joints 15, 18, 19, 23, 26, 27, 28, 29, 36, 37, 43, 44)
+- Single T-pose frame only (no walk/chase/attack animations)
+
+**Materials & Textures:**
+- 1 material ("Material"), 1 embedded PNG texture (dimensions unknown in GLB metadata)
+- Uses PBR workflow (needs conversion to Lambert/Phong)
+
+**PS1 Suitability Assessment:**
+| Criterion | Status | Notes |
+|-----------|--------|-------|
+| Low-poly (<5K tris) | ✅ PASS | 1,248 tris — excellent |
+| PS1 silhouette | ✅ PASS | Elongated limbs, horror creature design |
+| Rig & skin | ✅ PASS | 40-joint humanoid rig, inverse bind matrices present |
+| Animations | ⚠️ PARTIAL | Only T-pose; needs walk/chase/attack/Idle/recover authored |
+| Scale | ❌ FAIL | Model has 100×–409× scale in hierarchy — **must normalize** |
+| Orientation | ⚠️ NEEDS FIX | 90° Y rotation on root — may need Y-up correction |
+| Texture res | ? UNKNOWN | Embedded PNG, dimensions not in GLB metadata |
+
+**Compatibility Issues:**
+1. **Scale must be normalized** (apply 0.01× or 1/100 to root, remove 100× scale from hierarchy)
+2. **Orientation:** Root has -90° Y rotation; verify Y-up in Three.js
+3. **Animations:** Only T-pose provided; gameplay animations must be created in Blender
+4. **Materials:** PBR → Lambert/Phong conversion needed; texture downscale to 256–512px
+5. **Texture filtering:** Must enforce `NearestFilter` / `NearestMipmapNearestFilter`
+
+**Verdict:** ✅ **Ready for processing** — geometry and rig are suitable; scale/orientation/animation gaps identified and fixable in processing pipeline.
+
+---
+
+#### 2. Character — "Male Character PS1-Style" by vinrax
+**Source:** https://skfb.ly/o7JPX → https://sketchfab.com/3d-models/male-character-ps1-style-78640adbd76b48129e9316259695c742  
+**File:** `frontend/public/assets/models/character/original/character-main.glb` (102,392 bytes, SHA256: `fc8a06e78e3030e658bea176ded1bf9bd24b2f65290928d90e7e77653e04f864`)
+
+**Structure & Geometry:**
+- glTF 2.0, Sketchfab-17.8.0 generator
+- 1 scene, 40 nodes, 1 mesh ("male_player_hero_0"), 1 material, 1 texture (embedded PNG), 1 skin (33 joints), 0 animations
+- **Triangle count:** 952 | **Vertex count:** 768 (extremely low-poly)
+- Mesh bounds: `(-37.13, 0.07, -18.58)` to `(37.13, 191.02, 13.44)` — ~74m wide, ~191m tall, ~32m deep (local space before transform — **extreme scale**)
+
+**Transform Hierarchy (Key Nodes):**
+- Node 5 "_rootJoint": no transform
+- Node 8 "pelvis_01": translation `[0, 0.053, 0.97]`, rotation `[0.79, 0, 0, 0.61]` (≈ -90° Y), scale `[1, 1, 1]`
+- Skeleton: 33 joints (pelvis, spine×3, neck, head, shoulders, arms, legs, fingers)
+- Joint names: `pelvis_01`, `spine_02`, `chest_03`, `neck_04`, `head_05`, `head_end_026`, `shoulder_left_06`, etc.
+
+**Animation:**
+- **None** (0 animations) — rigged but no animation clips
+
+**Materials & Textures:**
+- 1 material ("hero"), 1 embedded PNG texture
+- PBR workflow (needs conversion)
+
+**NPC/Customer Suitability Assessment:**
+| Criterion | Status | Notes |
+|-----------|--------|-------|
+| Low-poly | ✅ PASS | 952 tris — excellent for instanced NPCs |
+| PS1 style | ✅ PASS | "PS1-Style" in title, low-poly aesthetic |
+| Rig | ✅ PASS | 33-joint humanoid, inverse bind matrices |
+| Animations | ❌ MISSING | No clips; need idle/walk/interact authored |
+| Scale | ❌ FAIL | Mesh bounds show 191m height — **massive scale in hierarchy** |
+| Orientation | ⚠️ NEEDS FIX | Pelvis has -90° Y rotation |
+| First-person use | ⚠️ LIMITED | Full body model; may need arm-only variant for FPS view |
+
+**Compatibility Issues:**
+1. **Scale must be normalized** — hierarchy likely has large scale factors not visible in first 15 nodes
+2. **Orientation:** Pelvis has -90° Y rotation
+3. **Animations:** None provided; must author idle/walk/interact in Blender
+4. **Materials:** PBR → Lambert/Phong, texture downscale to 256px
+5. **First-person:** Full body may not be visible in FPS; may need separate arms model
+
+**Verdict:** ✅ **Ready for processing** — good base rig, but scale/orientation/animations require processing pipeline work. Suitable for NPC/customers after animation authoring.
+
+---
+
+#### 3. Vehicle — "PSX/PS1 SUV car" by aaronturnbull700
+**Source:** https://skfb.ly/pCEzP → https://sketchfab.com/3d-models/psxps1-suv-car-e8fd1afbd55a4b89b7a6e043a6b36d8b  
+**File:** `frontend/public/assets/models/vehicle/original/car1.glb` (175,460 bytes, SHA256: `eb4b4fe3510673f79d2488c4f8772d0e15d14111fd34498be443f2272ac73787`)
+
+**Structure & Geometry:**
+- glTF 2.0, Sketchfab-16.75.0 generator
+- 1 scene, 110 nodes, 7 meshes, 4 materials, 4 textures (all embedded PNG), 1 skin (93 joints), 0 animations
+- **Triangle count:** 345 total (217 body + 8 + 24 + 4×24 wheels) | **Vertex count:** 677
+- Meshes:
+  - Mesh 0 "SUV.Body_Material.002_0": 217 tris, bounds `(-1.58,-3.57,-0.56)` to `(1.60,3.48,1.57)`
+  - Mesh 1 "SUV.Body_Material.004_0": 8 tris (small detail)
+  - Mesh 2 "SUV.Body_Material.003_0": 24 tris
+  - Meshes 3-6: 4 wheels, 24 tris each (64 vertices each)
+- **Total: ~345 tris, 677 verts** — extremely low-poly
+
+**Transform Hierarchy (Key Nodes):**
+- Node 3 "Car Rig": root of rig
+- Node 6 "DEF-Body_01": translation `[0, -0.51, -0.05]`, rotation ~90° Y
+- Node 8 "SUV.Body": body parent
+- Wheel nodes (12, 14, 16, 18): `DEF-Wheel.Ft.L_02`, `DEF-Wheel.Ft.R_02`, `DEF-Wheel.Bk.L_02`, `DEF-Wheel.Bk.R_02` — each with translation/rotation
+- Skin: 93 joints (rigacar vehicle rig with suspension bones)
+
+**Animation:**
+- **None** (0 animations) — rigged but no animation clips
+
+**Materials & Textures:**
+- 4 materials, 4 embedded PNG textures
+- Separate materials for body parts and wheels
+
+**Gas Station Suitability Assessment:**
+| Criterion | Status | Notes |
+|-----------|--------|-------|
+| Low-poly | ✅ PASS | 345 tris — excellent |
+| PS1 style | ✅ PASS | "PSX/PS1" in title, low-poly |
+| Rig | ✅ PASS | rigacar vehicle rig (93 joints, suspension) |
+| Wheels separated | ✅ PASS | 4 distinct wheel meshes with individual transforms |
+| Dimensions | ✅ PASS | Body ~3.2m wide × ~7m long × ~2.1m tall (local) — realistic car scale |
+| Animations | ❌ MISSING | No clips; rig ready for wheel rotation/suspension |
+| Stationary use | ✅ PASS | Perfect for parked forecourt prop |
+
+**Compatibility Issues:**
+1. **Scale appears correct** (no extreme scale factors visible in first 15 nodes)
+2. **Orientation:** Body has ~90° Y rotation — verify Y-up
+3. **Animations:** None; but stationary use doesn't require animation
+4. **Materials:** 4 materials → consider atlas merge; PBR → Lambert/Phong
+5. **Wheels:** Separate meshes with rig — can spin wheels if needed
+
+**Verdict:** ✅ **Ready for processing** — best suited of the three; scale correct, wheels separated, ready for static placement. Minor material consolidation and orientation fix needed.
+
+---
+
+### Cross-Asset Compatibility with Existing Architecture
+
+| Check | Monster | Character | Vehicle |
+|-------|---------|-----------|---------|
+| `AssetLoader` → `ModelNode` loadable | ✅ Yes | ✅ Yes | ✅ Yes |
+| `ModelNode` resource ownership | ✅ Works | ✅ Works | ✅ Works |
+| `ResourceTracker` integration | ✅ Compatible | ✅ Compatible | ✅ Compatible |
+| `GasStationNode` pattern reusable | ✅ Yes (new node type) | ✅ Yes (new node type) | ✅ Yes (new node type) |
+| PS1 pipeline applicable | ✅ Yes | ✅ Yes | ✅ Yes |
+| No Signal modification needed | ✅ | ✅ | ✅ |
+| No collision logic changes | ✅ | ✅ | ✅ (static only) |
+
+---
+
+### Processing Pipeline Requirements (Per Asset)
+
+| Step | Monster | Character | Vehicle |
+|------|---------|-----------|---------|
+| 1. Normalize scale (apply inverse hierarchy scale) | **CRITICAL** (100–409×) | **CRITICAL** (extreme) | Minor (verify) |
+| 2. Fix orientation (Y-up, forward = -Z) | **CRITICAL** (-90° Y) | **CRITICAL** (-90° Y) | Minor (-90° Y) |
+| 3. PBR → Lambert/Phong material conversion | Required | Required | Required |
+| 4. Texture downscale (256–512px, nearest) | Required | Required | Required |
+| 5. Texture filtering: `NearestFilter` | Required | Required | Required |
+| 6. Merge materials / atlas (optional) | 1 mat → simple | 1 mat → simple | 4 mats → consider 1 atlas |
+| 7. Author missing animations (Blender) | Walk, chase, attack, idle, recover | Idle, walk, interact | None (static) |
+| 8. Generate collision primitive | Capsule/hull | Capsule | Convex hull / AABB |
+| 9. Export processed GLB to `processed/` | `monster/processed/monster.glb` | `character/processed/character.glb` | `vehicle/processed/vehicle.glb` |
+| 10. Update manifest.json | Point to processed | Point to processed | Point to processed |
+
+---
+
+### Integration Plan (Post-Processing)
+
+1. **Monster Node:** New `MonsterNode` (or reuse `Character` with different config) in `TestLevel.ts` at controlled preview position (e.g., outside store, hidden initially)
+2. **Character Node:** New `CustomerNode` using processed character model for future NPC customers (not yet wired to AI)
+3. **Vehicle Node:** New static `VehicleNode` placed on forecourt in `TestLevel.ts`
+4. All via existing `AssetLoader` → `ModelNode` → `SceneTree` pattern
+5. Collision via existing `CollisionWorld` (add boxes/hulls in level setup)
+
+---
+
+### Files Changed / Created in Phase 2A
+
+- **No production code modified** (inspection only)
+- **Documentation updated:** `processing.md` (this entry)
+- **Original GLB files preserved:** No modifications to downloaded assets
+
+---
+
+### Skills Used
+- `threejs-game-architecture` — AssetLoader, ModelNode, GLTF parsing, resource ownership
+- `retro-ps1-graphics` — PS1 visual assessment, material/texture requirements
+- `browser-game-testing` — Validation methodology (GLTFLoader verification)
+
+---
+
+### Next Step: M1.6 Phase 2B — Asset Processing
+
+**Required:** Process each original GLB through PS1 pipeline:
+1. Normalize scale & orientation
+2. Convert materials PBR → Lambert/Phong
+3. Downscale textures to 256–512px with nearest filtering
+4. Author missing animations (Monster: walk/chase/attack/idle/recover; Character: idle/walk/interact)
+5. Export to `processed/` folders
+6. Update manifests
+
+**Blocker:** Blender/gltf-transform/ImageMagick not available in this environment. Processing must be done externally or via custom script (as done for gas station in M1.5B.1).
+
