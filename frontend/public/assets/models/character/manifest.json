@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "assets": [
+    "/assets/models/character/processed/character.glb"
+  ],
+  "source": {
+    "url": "https://skfb.ly/o7JPX",
+    "sketchfab_url": "https://sketchfab.com/3d-models/male-character-ps1-style-78640adbd76b48129e9316259695c742",
+    "model_id": "78640adbd76b48129e9316259695c742",
+    "author": "vinrax",
+    "title": "Male Character PS1-Style",
+    "license": "CC-BY 4.0 (verify on Sketchfab)",
+    "notes": "Fully rigged with simple humanoid rig"
+  }
+}

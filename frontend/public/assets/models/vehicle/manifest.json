@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "assets": [
+    "/assets/models/vehicle/processed/vehicle.glb"
+  ],
+  "source": {
+    "url": "https://skfb.ly/pCEzP",
+    "sketchfab_url": "https://sketchfab.com/3d-models/psxps1-suv-car-e8fd1afbd55a4b89b7a6e043a6b36d8b",
+    "model_id": "e8fd1afbd55a4b89b7a6e043a6b36d8b",
+    "author": "aaronturnbull700",
+    "title": "PSX/PS1 SUV car",
+    "license": "CC-BY 4.0 (verify on Sketchfab)",
+    "notes": "Rigged with rigacar addon for Blender"
+  }
+}

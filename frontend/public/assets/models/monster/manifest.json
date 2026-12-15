@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "assets": [
+    "/assets/models/monster/processed/monster.glb"
+  ],
+  "source": {
+    "url": "https://skfb.ly/pGvqH",
+    "sketchfab_url": "https://sketchfab.com/3d-models/psx-horror-entity-comission-b30db3d3afcc4db89d4acfc063d3e35e",
+    "model_id": "b30db3d3afcc4db89d4acfc063d3e35e",
+    "author": "McPato",
+    "title": "PSX HORROR ENTITY | Comission",
+    "license": "CC-BY 4.0 (verify on Sketchfab)"
+  }
+}

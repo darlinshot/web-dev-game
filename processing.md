@@ -4283,3 +4283,94 @@ Headless/screenshot check cannot fully prove first-person visual correctness or 
 ### Files changed this step
 
 - `processing.md` (this entry only). No gameplay/rendering code changes required to restore GLB (not reproducible locally).
+
+---
+
+## 2026-12-15 — M1.6: Complete 3D Asset Integration & Environment Assembly
+
+**Status:** IN PROGRESS — Asset inventory created, starting acquisition/integration of missing selected assets.
+
+### Asset Inventory (Selected Sketchfab Assets)
+
+| Asset | Source URL | Downloaded | Processed | Integrated | Verified | Notes |
+|-------|------------|------------|-----------|------------|----------|-------|
+| Gas Station | https://skfb.ly/oDunZ | ✅ `original/gas_station.glb` (10.8 MB) | ✅ `processed/gas-station.glb` (15.1 MB) | ✅ `GasStationNode` in `TestLevel.ts` | ✅ Browser: 1955 objects, 15 MB, single canvas, WebGL | CC BY 4.0, "Gas station" by Elbolillo. M1.5B.1–M1.5B.8 complete. |
+| Monster | https://skfb.ly/pGvqH | ❌ | ❌ | ❌ | ❌ | Target: PSX-style horror creature. Need to download/inspect. |
+| Character | https://skfb.ly/o7JPX | ❌ | ❌ | ❌ | ❌ | Target: Player character model (first-person compatible). Need to download/inspect. |
+| Vehicle | https://skfb.ly/pCEzP | ❌ | ❌ | ❌ | ❌ | Target: Abandoned car for forecourt. Need to download/inspect. |
+
+### Phase 1 — Inspection Complete
+- Gas station: Fully integrated, collision fixed (M1.5B.9), visual polish done (M1.5B.3/M1.5B.4)
+- Monster, Character, Vehicle: Not yet acquired. Will download and process per PS1 visual direction.
+- Environment props: Gas station GLB already contains interior shelves, counter, pumps, fence, dumpster, crates, etc. (verified from GLB hierarchy). May need supplementary props.
+
+### Next Steps
+1. Download Monster, Character, Vehicle from provided Sketchfab URLs
+2. Inspect each asset (format, hierarchy, materials, animations, license)
+3. Process with PS1 pipeline (nearest-filter, texture downscale, material conversion)
+4. Integrate into scene via existing `AssetLoader` → `ModelNode` → `TestLevel` path
+5. Verify scale, orientation, materials, resource lifecycle
+
+### Skills to Use
+- `threejs-game-architecture` — AssetLoader, ModelNode, GasStationNode, SceneTree integration
+- `retro-ps1-graphics` — PS1 visual direction, material/texture processing
+- `browser-game-testing` — Runtime verification
+
+
+### Asset Inventory Update (2026-12-15)
+
+| Asset | Source URL | Resolved Sketchfab URL | Model ID | Author | Downloaded | Processed | Integrated | Verified |
+|-------|------------|------------------------|----------|--------|------------|-----------|------------|----------|
+| Gas Station | https://skfb.ly/oDunZ | (original) | — | Elbolillo | ✅ `original/gas_station.glb` (10.8 MB) | ✅ `processed/gas-station.glb` (15.1 MB) | ✅ `GasStationNode` | ✅ Browser verified |
+| Monster | https://skfb.ly/pGvqH | https://sketchfab.com/3d-models/psx-horror-entity-comission-b30db3d3afcc4db89d4acfc063d3e35e | b30db3d3afcc4db89d4acfc063d3e35e | McPato | ❌ (awaiting manual download) | ❌ | ❌ | ❌ |
+| Character | https://skfb.ly/o7JPX | https://sketchfab.com/3d-models/male-character-ps1-style-78640adbd76b48129e9316259695c742 | 78640adbd76b48129e9316259695c742 | vinrax | ❌ (awaiting manual download) | ❌ | ❌ | ❌ |
+| Vehicle | https://skfb.ly/pCEzP | https://sketchfab.com/3d-models/psxps1-suv-car-e8fd1afbd55a4b89b7a6e043a6b36d8b | e8fd1afbd55a4b89b7a6e043a6b36d8b | aaronturnbull700 | ❌ (awaiting manual download) | ❌ | ❌ | ❌ |
+
+**All three missing assets are "Download Free 3D model" on Sketchfab with CC-BY 4.0 licenses and PS1-style aesthetics.**
+
+### Folder Structure Created
+
+```
+frontend/public/assets/models/
+├── gas-station/           ✅ Complete (original + processed + manifest)
+├── monster/
+│   ├── original/          ✅ Created (with manifest.json + .gitkeep)
+│   └── processed/         ✅ Created (with .gitkeep)
+├── character/
+│   ├── original/          ✅ Created (with manifest.json + .gitkeep)
+│   └── processed/         ✅ Created (with .gitkeep)
+└── vehicle/
+    ├── original/          ✅ Created (with manifest.json + .gitkeep)
+    └── processed/         ✅ Created (with .gitkeep)
+```
+
+### Attribution Documentation Created
+
+- `docs/assets/gas-station-attribution.md` — Updated
+- `docs/assets/monster-attribution.md` — Created
+- `docs/assets/character-attribution.md` — Created
+- `docs/assets/vehicle-attribution.md` — Created
+
+### Download Required (Manual — Sketchfab Authentication)
+
+**User Action Required:** Download each model from Sketchfab (requires login):
+
+1. **Monster:** https://sketchfab.com/3d-models/psx-horror-entity-comission-b30db3d3afcc4db89d4acfc063d3e35e → Save as `frontend/public/assets/models/monster/original/monster.glb`
+2. **Character:** https://sketchfab.com/3d-models/male-character-ps1-style-78640adbd76b48129e9316259695c742 → Save as `frontend/public/assets/models/character/original/character.glb`
+3. **Vehicle:** https://sketchfab.com/3d-models/psxps1-suv-car-e8fd1afbd55a4b89b7a6e043a6b36d8b → Save as `frontend/public/assets/models/vehicle/original/vehicle.glb`
+
+Choose **glTF 2.0 (.glb)** format when downloading.
+
+### Next Steps (After Download)
+
+1. Process each asset with PS1 pipeline (texture downscale, nearest filtering, material conversion)
+2. Create processed copies in `processed/` folders
+3. Update manifest.json files to point to processed assets
+4. Integrate into scene via `AssetLoader` → `ModelNode` → `TestLevel.ts`
+5. Verify scale, orientation, materials, animations, resource lifecycle
+
+### Skills Prepared
+- `threejs-game-architecture` — AssetLoader, ModelNode, scene integration
+- `retro-ps1-graphics` — PS1 visual pipeline, material/texture processing
+- `browser-game-testing` — Runtime verification
+
