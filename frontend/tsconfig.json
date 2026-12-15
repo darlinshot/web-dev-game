@@ -1,5 +1,9 @@
 {
   "compilerOptions": {
+    "paths": {
+      "@/*": ["./src/*"],
+      "@/game": ["./src/game"]
+    },
     "target": "es2023",
     "module": "esnext",
     "lib": ["ES2023", "DOM"],

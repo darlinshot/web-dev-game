@@ -1,8 +1,6 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import "../style.css";
-import "./app/app.css";
-import { App } from "./app/App";
+import App from "./app/App";
 
 const container = document.querySelector<HTMLElement>("#app");
 if (!container) {
