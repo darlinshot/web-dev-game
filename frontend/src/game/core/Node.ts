@@ -1,4 +1,5 @@
 import { Signal } from "./Signal"
+import { Maid } from "./Maid"
 
 export class Node {
     // Properties
@@ -7,6 +8,7 @@ export class Node {
     private _parent: Node | null = null
     private children: Node[] = []
     private destroyed: boolean = false
+    private maid: Maid | null = null
 
     constructor(name: string) {
         this.name = name
@@ -97,6 +99,17 @@ export class Node {
         return null
     }
 
+    clearAllChildren(): void {
+        const children = this.getChildren()
+        for (const child of children) {
+            if (child.parent !== this) continue
+
+            child.destroy()
+        }
+
+        this.children = []
+    }
+
     update(dt: number): void {
         // We don't call assertNotDestroyed to avoid
         // collapsing an entire update stack
@@ -128,22 +141,10 @@ export class Node {
     destroy(): void {
         if (this.destroyed) return
 
-        const children = [...this.children]
-        for (const child of children) {
-            child.destroy()
-        }
-        this.children = []
-
-        if (this.parent) {
-            this.parent = null
-        }
-
-        for (const [, value] of Object.entries(this)) {
-            if (value instanceof Signal) {
-                value.destroy()
-            }
-        }
-
+        this.maid = new Maid(this)
+        this.maid.sweep()
+        this.maid = null
+        
         this.destroyed = true
     }
 
