@@ -48,12 +48,15 @@ function applyMaterialTextureTreatment(material: THREE.Material, seen: Set<strin
 
 function tuneMaterialForPS1(material: THREE.Material): void {
   // Reduce modern glossy response where possible without changing material type.
+  // Adjusted caps to prevent completely black rendering in low light while
+  // preserving the PS1 matte aesthetic. Original caps (0.85/0.05) caused
+  // near-zero light response with the scene's low light intensities.
   const m = material as THREE.MeshStandardMaterial;
   if ("roughness" in m && typeof m.roughness === "number") {
-    m.roughness = Math.max(m.roughness, 0.85);
+    m.roughness = Math.max(m.roughness, 0.75);
   }
   if ("metalness" in m && typeof m.metalness === "number") {
-    m.metalness = Math.min(m.metalness, 0.05);
+    m.metalness = Math.min(m.metalness, 0.1);
   }
   if ("envMapIntensity" in m && typeof m.envMapIntensity === "number") {
     m.envMapIntensity = 0;

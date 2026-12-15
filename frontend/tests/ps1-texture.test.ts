@@ -41,8 +41,8 @@ test("applyPS1TextureTreatment forces nearest filtering and preserves color spac
   assert.equal(normal.anisotropy, 8);
   assert.equal(normal.colorSpace, THREE.LinearSRGBColorSpace);
 
-  assert.equal(material.roughness, 0.85);
-  assert.equal(material.metalness, 0.05);
+  assert.equal(material.roughness, 0.75);
+  assert.equal(material.metalness, 0.1);
   assert.equal(material.envMapIntensity, 0);
 });
 
