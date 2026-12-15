@@ -82,14 +82,14 @@ export class Node {
         child._parent = null
     }
 
-    getChildren(): Node[] {
+    public getChildren(): Node[] {
         this.assertNotDestroyed()
 
         // Return a snapshot to prevent children list being changed while reading
         return [...this.children]
     }
 
-    findFirstChild(name: string): Node | null {
+    public findFirstChild(name: string): Node | null {
         this.assertNotDestroyed()
 
         const children = this.getChildren()
@@ -99,7 +99,7 @@ export class Node {
         return null
     }
 
-    clearAllChildren(): void {
+    public clearAllChildren(): void {
         const children = this.getChildren()
         for (const child of children) {
             if (child.parent !== this) continue
@@ -110,7 +110,7 @@ export class Node {
         this.children = []
     }
 
-    update(dt: number): void {
+    public update(dt: number): void {
         // We don't call assertNotDestroyed to avoid
         // collapsing an entire update stack
 
@@ -125,7 +125,7 @@ export class Node {
         }
     }
 
-    fixedUpdate(dt: number): void {
+    public fixedUpdate(dt: number): void {
         if (this.destroyed) return
         this.onFixedUpdate(dt)
         if (this.destroyed) return
@@ -138,7 +138,7 @@ export class Node {
         }
     }
 
-    destroy(): void {
+    public destroy(): void {
         if (this.destroyed) return
 
         this.maid = new Maid(this)
@@ -149,7 +149,7 @@ export class Node {
     }
 
     // Loop until either a parent exists and is target or null
-    isDescendantOf(target: Node): boolean {
+    public isDescendantOf(target: Node): boolean {
         this.assertNotDestroyed()
 
         let current: Node | null = this
