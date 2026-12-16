@@ -50,8 +50,8 @@ export class Input {
     }
 
     private readonly onMouseMove = (mouse: MouseEvent): void => {
-        this.mouseDelta.x += mouse.movementX
-        this.mouseDelta.y += mouse.movementY
+        this.mouseDelta.x = mouse.movementX
+        this.mouseDelta.y = mouse.movementY
         this.mouseMove.fire(this.mouseDelta)
     }
 

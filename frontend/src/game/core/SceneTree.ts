@@ -1,5 +1,6 @@
 import { Node } from "./Node"
 import { Input } from "./Input"
+import { Camera } from "./Camera"
 import * as Three from "three"
 
 // Do not implement any kind of Options class
@@ -20,7 +21,7 @@ export class SceneTree extends Node {
     private lastTime: number = 0
     private accumulator = 0
 
-    private _camera: Three.Camera | null = null
+    private _camera: Camera | null = null
 
     private readonly loop = (t: number): void => {
         this.assertNotDestroyed()
@@ -35,7 +36,7 @@ export class SceneTree extends Node {
         let steps: number = 0
 
         while (this.accumulator >= this.fixedDelta && steps <= this.maxFixedSubstep) {
-            this.onFixedUpdate(this.fixedDelta)
+            this.fixedUpdate(this.fixedDelta)
             this.accumulator -= this.fixedDelta
             steps += 1
         }
@@ -58,14 +59,16 @@ export class SceneTree extends Node {
     }
 
     get camera(): Three.Camera | null {
-        return this._camera
+        const cam = this._camera?.camera
+        if (!cam) return null
+        return cam
     }
 
-    set camera(cam: Three.Camera) {
+    set camera(cam: Camera) {
         this._camera = cam
     }
 
-    start(): void {
+    public start(): void {
         this.assertNotDestroyed()
         if (this.rafId !== null) return
 
@@ -74,18 +77,20 @@ export class SceneTree extends Node {
         this.rafId = requestAnimationFrame(this.loop)
     }
 
-    stop(): void {
+    public stop(): void {
         if (this.rafId === null) return
         cancelAnimationFrame(this.rafId)
         this.rafId = null
     }
 
-    render(): void {
-        if (this._camera === null) {
+    public render(): void {
+        if (this.camera === null) {
             console.error(`Error: No camera assigned for SceneTree: "${this.name}"`)
             return
         }
 
-        this.renderer.render(this.scene, this._camera)
+        this.renderer.render(this.scene, this.camera)
     }
+
+    // update() and fixedUpdate() already implemented in class Node
 }

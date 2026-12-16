@@ -1,5 +1,6 @@
 import * as THREE from "three"
 import { useEffect, useRef } from "react"
+import { Camera } from "../../game/core/Camera"
 import { Node3D } from "../../game/core/Node3D"
 import { SceneTree } from "../../game/core/SceneTree"
 
@@ -7,52 +8,6 @@ const CAMERA_SPEED = 3
 const MOUSE_SENSITIVITY = 0.002
 
 /** A small first-person camera. It reads the tree's Input; it does not own listeners. */
-class PlayerCamera extends Node3D {
-    private readonly tree: SceneTree
-    readonly camera: THREE.PerspectiveCamera
-
-    constructor(tree: SceneTree) {
-        const camera = new THREE.PerspectiveCamera(70, 1, 0.1, 100)
-
-        super("PlayerCamera", camera)
-        this.tree = tree
-        this.camera = camera
-        this.rotation.order = "YXZ"
-        this.position.set(0, 1.7, 6)
-        this.lookAt(new THREE.Vector3(0, 1.2, -6))
-    }
-
-    protected override onUpdate(dt: number): void {
-        const input = this.tree.input
-        if (!input) return
-
-        // Input.mouseDelta is shared, so read it once and clear it every frame.
-        const mouseX = input.mouseDelta.x
-        const mouseY = input.mouseDelta.y
-        input.mouseDelta.set(0, 0)
-
-        if (input.pointerLocked) {
-            this.rotation.y -= mouseX * MOUSE_SENSITIVITY
-            this.rotation.x -= mouseY * MOUSE_SENSITIVITY
-
-            const pitchLimit = Math.PI / 2 - 0.05
-            this.rotation.x = Math.max(-pitchLimit, Math.min(pitchLimit, this.rotation.x))
-        }
-
-        const strafe = input.getAxis("KeyA", "KeyD")
-        const forward = input.getAxis("KeyS", "KeyW")
-        if (strafe === 0 && forward === 0) return
-
-        const step = Math.min(dt, 0.05) * CAMERA_SPEED
-        const sin = Math.sin(this.rotation.y)
-        const cos = Math.cos(this.rotation.y)
-
-        this.position.x += (strafe * cos - forward * sin) * step
-        this.position.z += (-strafe * sin - forward * cos) * step
-        this.position.x = Math.max(-12, Math.min(12, this.position.x))
-        this.position.z = Math.max(-12, Math.min(12, this.position.z))
-    }
-}
 
 export function GameCanvas() {
     const containerRef = useRef<HTMLDivElement>(null)
@@ -153,13 +108,14 @@ export function GameCanvas() {
             lamp.position.set(0, 3.2, -3)
             lamp.parent = activeTree
 
-            const moon = new Node3D("Moon", new THREE.DirectionalLight(0x9fb4c4, 0.8))
+            const moon = new Node3D("Moon", new THREE.DirectionalLight(0x9fb4c4, 10))
             moon.position.set(5, 8, 4)
             moon.parent = activeTree
 
-            const playerCamera = new PlayerCamera(activeTree)
+            const playerCamera = new Camera()
             playerCamera.parent = activeTree
-            activeTree.camera = playerCamera.camera
+
+            activeTree.camera = playerCamera
 
             const resize = (): void => {
                 const width = Math.max(1, Math.floor(container.clientWidth))
@@ -182,6 +138,23 @@ export function GameCanvas() {
             activeTree.renderer.domElement.style.width = "100%"
             activeTree.renderer.domElement.style.height = "100%"
             container.appendChild(activeTree.renderer.domElement)
+
+            playerCamera.camera.position.set(0, 10, 0)
+            activeTree.input?.mouseMove.connect((delta: THREE.Vector2) => {
+                // euler sucks ass :middle_finger:
+                playerCamera.yaw -= delta.x * MOUSE_SENSITIVITY;
+                playerCamera.pitch = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(
+                    THREE.MathUtils.radToDeg( playerCamera.pitch - delta.y * MOUSE_SENSITIVITY),
+                    -89,
+                    89
+                ))
+
+                playerCamera.camera.rotation.set(
+                    playerCamera.pitch,
+                    playerCamera.yaw,
+                    0
+                );
+            })
 
             activeTree.start()
         } catch (error) {
