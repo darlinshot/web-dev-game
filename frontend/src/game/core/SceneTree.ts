@@ -1,6 +1,6 @@
 import { Node } from "./Node"
+import type { Camera } from "./Camera"
 import { Input } from "./Input"
-import { Camera } from "./Camera"
 import * as Three from "three"
 
 // Do not implement any kind of Options class
@@ -21,7 +21,7 @@ export class SceneTree extends Node {
     private lastTime: number = 0
     private accumulator = 0
 
-    private _camera: Camera | null = null
+    private _camera: Camera<Three.Camera> | null = null
 
     private readonly loop = (t: number): void => {
         this.assertNotDestroyed()
@@ -35,7 +35,7 @@ export class SceneTree extends Node {
         this.accumulator += dt
         let steps: number = 0
 
-        while (this.accumulator >= this.fixedDelta && steps <= this.maxFixedSubstep) {
+        while (this.accumulator >= this.fixedDelta && steps < this.maxFixedSubstep) {
             this.fixedUpdate(this.fixedDelta)
             this.accumulator -= this.fixedDelta
             steps += 1
@@ -64,7 +64,7 @@ export class SceneTree extends Node {
         return cam
     }
 
-    set camera(cam: Camera) {
+    set camera(cam: Camera<Three.Camera>) {
         this._camera = cam
     }
 

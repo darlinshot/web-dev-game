@@ -128,7 +128,6 @@ export class Node {
     public fixedUpdate(dt: number): void {
         if (this.destroyed) return
         this.onFixedUpdate(dt)
-        if (this.destroyed) return
 
         const children = this.getChildren()
         for (const child of children) {

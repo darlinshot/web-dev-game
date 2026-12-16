@@ -2,10 +2,10 @@ import { Node } from "./Node"
 import { SceneTree } from "./SceneTree"
 import * as Three from "three"
 
-export class Node3D extends Node {
-  private readonly object: Three.Object3D
+export class Node3D<Object3D extends Three.Object3D> extends Node {
+  protected readonly object: Object3D
 
-  constructor(name: string, object: Three.Object3D = new Three.Group()) {
+  constructor(name: string, object: Object3D) {
     super(name)
 
     this.object = object
@@ -67,4 +67,6 @@ export class Node3D extends Node {
     }
 
   }
+
+  // destroy() already calls .removeFromParent(); no need to implement.
 }
