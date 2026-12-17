@@ -1,17 +1,14 @@
 import * as THREE from "three"
 import { useEffect, useRef } from "react"
-import { Camera } from "../../game/core/Camera"
-import { Node3D } from "../../game/core/Node3D"
-import { SceneTree } from "../../game/core/SceneTree"
+import { Node3D } from "@/game/core/Node3D"
+import { World } from "@/game/core/World"
+import { PerspectiveCamera } from "@/game/nodes/PerspectiveCamera"
 
-const CAMERA_SPEED = 3
 const MOUSE_SENSITIVITY = 0.002
-
-/** A small first-person camera. It reads the tree's Input; it does not own listeners. */
 
 export function GameCanvas() {
     const containerRef = useRef<HTMLDivElement>(null)
-    const sceneTreeRef = useRef<SceneTree | null>(null)
+    const worldRef = useRef<World | null>(null)
 
     useEffect(() => {
         const container = containerRef.current
@@ -28,7 +25,7 @@ export function GameCanvas() {
         container.style.background = "#050607"
 
         const resources: Array<{ dispose(): void }> = []
-        let tree: SceneTree | null = null
+        let tree: World | null = null
         let resizeObserver: ResizeObserver | null = null
         let requestPointerLock: (() => void) | null = null
 
@@ -55,30 +52,30 @@ export function GameCanvas() {
 
             // Defensive guard: never leave an orphan canvas behind.
             container.querySelectorAll("canvas").forEach((canvas) => canvas.remove())
-            sceneTreeRef.current = null
+            worldRef.current = null
         }
 
         try {
-            const activeTree = new SceneTree("Game", container)
-            tree = activeTree
-            sceneTreeRef.current = activeTree
+            const world = new World("Game", container)
+            tree = world
+            worldRef.current = world
 
-            activeTree.scene.background = new THREE.Color(0x07090a)
-            activeTree.scene.fog = new THREE.Fog(0x07090a, 8, 26)
+            world.scene.background = new THREE.Color(0x07090a)
+            world.scene.fog = new THREE.Fog(0x07090a, 8, 26)
 
             const addBox = (
                 name: string,
                 size: [number, number, number],
                 position: [number, number, number],
                 color: number,
-            ): Node3D => {
+            ): Node3D<THREE.Object3D> => {
                 const geometry = new THREE.BoxGeometry(size[0], size[1], size[2])
                 const material = new THREE.MeshLambertMaterial({ color })
                 resources.push(geometry, material)
 
                 const node = new Node3D(name, new THREE.Mesh(geometry, material))
                 node.position.set(position[0], position[1], position[2])
-                node.parent = activeTree
+                node.parent = world
                 return node
             }
 
@@ -91,7 +88,7 @@ export function GameCanvas() {
 
             const ground = new Node3D("Ground", new THREE.Mesh(groundGeometry, groundMaterial))
             ground.rotation.x = -Math.PI / 2
-            ground.parent = activeTree
+            ground.parent = world
 
             addBox("Road", [4, 0.05, 26], [0, 0.03, 0], 0x202322)
             addBox("Station", [8, 3, 4], [0, 1.5, -7], 0x564231)
@@ -102,25 +99,25 @@ export function GameCanvas() {
             addBox("Barrier", [3, 0.8, 0.5], [-4, 0.4, 2], 0x4c4f48)
 
             const ambient = new Node3D("Ambient", new THREE.AmbientLight(0xb8c0c4, 0.7))
-            ambient.parent = activeTree
+            ambient.parent = world
 
             const lamp = new Node3D("Lamp", new THREE.PointLight(0xffb35c, 14, 18))
             lamp.position.set(0, 3.2, -3)
-            lamp.parent = activeTree
+            lamp.parent = world
 
             const moon = new Node3D("Moon", new THREE.DirectionalLight(0x9fb4c4, 10))
             moon.position.set(5, 8, 4)
-            moon.parent = activeTree
+            moon.parent = world
 
-            const playerCamera = new Camera()
-            playerCamera.parent = activeTree
+            const playerCamera = new PerspectiveCamera()
+            playerCamera.parent = world
 
-            activeTree.camera = playerCamera
+            world.camera = playerCamera
 
             const resize = (): void => {
                 const width = Math.max(1, Math.floor(container.clientWidth))
                 const height = Math.max(1, Math.floor(container.clientHeight))
-                activeTree.renderer.setSize(width, height, false)
+                world.renderer.setSize(width, height, false)
                 playerCamera.camera.aspect = width / height
                 playerCamera.camera.updateProjectionMatrix()
             }
@@ -130,18 +127,18 @@ export function GameCanvas() {
             resize()
 
             requestPointerLock = (): void => {
-                if (!activeTree.paused) activeTree.input?.requestPointerLock()
+                if (!world.paused) world.input?.requestPointerLock()
             }
             container.addEventListener("click", requestPointerLock)
 
-            activeTree.renderer.domElement.style.display = "block"
-            activeTree.renderer.domElement.style.width = "100%"
-            activeTree.renderer.domElement.style.height = "100%"
-            container.appendChild(activeTree.renderer.domElement)
+            world.renderer.domElement.style.display = "block"
+            world.renderer.domElement.style.width = "100%"
+            world.renderer.domElement.style.height = "100%"
+            container.appendChild(world.renderer.domElement)
 
             playerCamera.camera.position.set(0, 10, 0)
-            activeTree.input?.mouseMove.connect((delta: THREE.Vector2) => {
-                // euler sucks ass :middle_finger:
+            world.input?.mouseMove.connect((delta: THREE.Vector2) => {
+                if (world.input?.pointerLocked === false) return
                 playerCamera.yaw -= delta.x * MOUSE_SENSITIVITY;
                 playerCamera.pitch = THREE.MathUtils.degToRad(THREE.MathUtils.clamp(
                     THREE.MathUtils.radToDeg( playerCamera.pitch - delta.y * MOUSE_SENSITIVITY),
@@ -156,7 +153,7 @@ export function GameCanvas() {
                 );
             })
 
-            activeTree.start()
+            world.start()
         } catch (error) {
             console.error("NIGHT SHIFT: failed to start the demo scene.", error)
             cleanup()

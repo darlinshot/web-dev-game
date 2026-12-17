@@ -1,5 +1,5 @@
 import { Node } from "./Node"
-import { SceneTree } from "./SceneTree"
+import { World } from "./World"
 import * as Three from "three"
 
 export class Node3D<Object3D extends Three.Object3D> extends Node {
@@ -47,7 +47,7 @@ export class Node3D<Object3D extends Three.Object3D> extends Node {
     // => Error: Class Node doesn't have object: THREE.Object3D
 
     let parent = this.parent
-    while (parent && !(parent instanceof Node3D || parent instanceof SceneTree)) {
+    while (parent && !(parent instanceof Node3D || parent instanceof World)) {
       parent = parent.parent
     }
   
@@ -56,7 +56,7 @@ export class Node3D<Object3D extends Three.Object3D> extends Node {
       return
     }
 
-    if (parent instanceof SceneTree) {
+    if (parent instanceof World) {
       parent.scene.add(this.object)
       return
     }

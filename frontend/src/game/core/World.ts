@@ -7,7 +7,7 @@ import * as Three from "three"
 // Keep every option editable by an outer
 // class as a public property.
 
-export class SceneTree extends Node {
+export class World extends Node {
     readonly scene: Three.Scene
     readonly container: HTMLElement
     readonly renderer: Three.WebGLRenderer
@@ -23,9 +23,9 @@ export class SceneTree extends Node {
 
     private _camera: Camera<Three.Camera> | null = null
 
-    private readonly loop = (t: number): void => {
+    private readonly step = (t: number): void => {
         this.assertNotDestroyed()
-        this.rafId = requestAnimationFrame(this.loop)
+        this.rafId = requestAnimationFrame(this.step)
 
         const dt = (t - this.lastTime) / 1000
         this.lastTime = t
@@ -74,7 +74,7 @@ export class SceneTree extends Node {
 
         this.lastTime = performance.now()
         this.accumulator = 0
-        this.rafId = requestAnimationFrame(this.loop)
+        this.rafId = requestAnimationFrame(this.step)
     }
 
     public stop(): void {
@@ -85,7 +85,7 @@ export class SceneTree extends Node {
 
     public render(): void {
         if (this.camera === null) {
-            console.error(`Error: No camera assigned for SceneTree: "${this.name}"`)
+            console.error(`Error: No camera assigned for World: "${this.name}"`)
             return
         }
 
