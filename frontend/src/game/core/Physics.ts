@@ -10,7 +10,7 @@ export class Physics {
     private readonly parts = new Set<BasePart>()
 
     constructor() {
-        this.world = new RAPIER.World({ x: 0.0, y: 9.81, z: 0.0 })
+        this.world = new RAPIER.World({ x: 0.0, y: -9.81, z: 0.0 })
     }
 
     get gravity(): RAPIER.Vector {
@@ -33,11 +33,11 @@ export class Physics {
         this.world.timestep = dt
 
         for (const part of this.parts) {
-            console.log(`Syncing transform to body: "${part}".`)
+            part.syncTransformToBody()
         }
         this.world.step()
         for (const part of this.parts) {
-            console.log(`Syncing body to transform: "${part}".`)
+            part.syncBodyToTransform()
         }
     }
 

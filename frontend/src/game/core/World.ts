@@ -1,7 +1,8 @@
+import * as Three from "three"
 import { Node } from "./Node"
 import type { Camera } from "./Camera"
 import { Input } from "./Input"
-import * as Three from "three"
+import { Physics } from "./Physics"
 
 // Do not implement any kind of Options class
 // Keep every option editable by an outer
@@ -16,6 +17,7 @@ export class World extends Node {
     public fixedDelta: number = 1/60
     public maxFixedSubstep = 5
     public input: Input | null = null
+    public readonly physics: Physics
 
     private rafId: number | null = null
     private lastTime: number = 0
@@ -56,6 +58,7 @@ export class World extends Node {
         this.container = container
         this.renderer = new Three.WebGLRenderer()
         this.input = new Input(container)
+        this.physics = new Physics()
     }
 
     get camera(): Three.Camera | null {
@@ -92,5 +95,9 @@ export class World extends Node {
         this.renderer.render(this.scene, this.camera)
     }
 
-    // update() and fixedUpdate() already implemented in class Node
+    public override fixedUpdate(dt: number): void {
+        super.onFixedUpdate(dt) // all gameplay first
+
+        this.physics.step(dt) // then push → step → pull
+    }
 }

@@ -14,6 +14,7 @@ export class Node3D<Object3D extends Three.Object3D> extends Node {
     this.object.userData.node = this
   }
 
+  // getters/setters
   get position(): Three.Vector3 {
     return this.object.position
   }
@@ -30,14 +31,20 @@ export class Node3D<Object3D extends Three.Object3D> extends Node {
     return this.object.scale
   }
 
-  lookAt(target: Three.Vector3 = new Three.Vector3()): void {
+  // Public
+  public lookAt(target: Three.Vector3 = new Three.Vector3()): void {
     this.object.lookAt(target)
   }
 
-  worldPosition(worldPos: Three.Vector3 = new Three.Vector3()): Three.Vector3 {
+  public worldPosition(worldPos: Three.Vector3 = new Three.Vector3()): Three.Vector3 {
     return this.object.getWorldPosition(worldPos)
   }
 
+  public worldQuaternion(worldQuat: Three.Quaternion = new Three.Quaternion): Three.Quaternion {
+    return this.object.getWorldQuaternion(worldQuat)
+  }
+
+  // Protected
   protected firstValidParent(
     returnIf: typeof Node3D | typeof World | null | undefined,
   ): Node3D<Three.Object3D> | World | null {
