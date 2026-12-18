@@ -38,6 +38,28 @@ export class Node3D<Object3D extends Three.Object3D> extends Node {
     return this.object.getWorldPosition(worldPos)
   }
 
+  protected firstValidParent(
+    returnIf: typeof Node3D | typeof World | null | undefined,
+  ): Node3D<Three.Object3D> | World | null {
+    let parent = this.parent
+
+    while (parent) {
+      if (returnIf === undefined) {
+        if (parent instanceof Node3D || parent instanceof World) {
+          return parent
+        }
+      } else if (returnIf === null) {
+        // Only a null ancestor satisfies this selection.
+      } else if (parent instanceof returnIf) {
+        return parent
+      }
+
+      parent = parent.parent
+    }
+
+    return null
+  }
+
   protected override onParentChanged(): void {
     // Loop through to find first valid parent
     // Cover situation:
@@ -46,11 +68,8 @@ export class Node3D<Object3D extends Three.Object3D> extends Node {
     // World (Node) -> Node3D, Environment (Node3D)
     // => Error: Class Node doesn't have object: THREE.Object3D
 
-    let parent = this.parent
-    while (parent && !(parent instanceof Node3D || parent instanceof World)) {
-      parent = parent.parent
-    }
-  
+    const parent = this.firstValidParent(undefined)
+
     if (parent instanceof Node3D) {
       parent.object.add(this.object)
       return
@@ -63,9 +82,8 @@ export class Node3D<Object3D extends Three.Object3D> extends Node {
 
     if (!parent) {
       this.object.removeFromParent()
-      return 
+      return
     }
-
   }
 
   // destroy() already calls .removeFromParent(); no need to implement.
