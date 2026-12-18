@@ -1,9 +1,9 @@
 import RAPIER from "@dimforge/rapier3d-compat"
 import * as Three from "three"
-import { PhysicsPart } from "./PhysicsPart"
+import { BasePart } from "@/game/core/BasePart"
 
 /** A faceted barrel: size is [diameter, height, diameter]. */
-export class CylinderPart extends PhysicsPart {
+export class CylinderPart extends BasePart {
   private readonly geometry: Three.CylinderGeometry
   private readonly material: Three.MeshLambertMaterial
 
@@ -19,8 +19,20 @@ export class CylinderPart extends PhysicsPart {
 
     this.geometry = geometry
     this.material = material
-    this.setSize(size)
-    this.configure(anchored)
+    this.size.set(size[0], size[1], size[2])
+    this.scale.copy(this.size)
+    this.anchored = !anchored
+    this.anchored = anchored
+  }
+
+  protected override onParentChanged(): void {
+    super.onParentChanged()
+    super.onFixedUpdate(0)
+  }
+
+  protected override onUpdate(dt: number): void {
+    super.onUpdate(dt)
+    super.onFixedUpdate(0)
   }
 
   protected override createColliderDesc(): RAPIER.ColliderDesc {
