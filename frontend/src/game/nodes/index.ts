@@ -1,1 +1,6 @@
 export { PerspectiveCamera } from "./PerspectiveCamera"
+export { PhysicsPart } from "./PhysicsPart"
+export { BoxPart } from "./BoxPart"
+export { CylinderPart } from "./CylinderPart"
+export { CharacterController } from "./CharacterController"
+export type { CharacterOptions, CharacterState, EnvironmentState } from "./CharacterController"
