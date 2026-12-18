@@ -139,6 +139,7 @@ export class Node {
 
     public destroy(): void {
         if (this.destroyed) return
+        this.onDestroy()
 
         this.maid = new Maid(this)
         this.maid.sweep()
@@ -174,4 +175,5 @@ export class Node {
 
     protected onUpdate(_dt: number) {}
     protected onFixedUpdate(_dt: number) {}
+    protected onDestroy(): void {}
 }
