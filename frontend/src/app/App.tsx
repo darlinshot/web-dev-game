@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { createTranslator } from "./i18n";
-import { loadSettings, saveSettings } from "./settings";
-import type { AppSettings } from "./settings";
-import { MainMenu } from "./screens/MainMenu";
-import { SettingsScreen } from "./screens/SettingsScreen";
-import { GameScreen } from "./screens/GameScreen";
+import { createTranslator } from "./i18n.ts";
+import { loadSettings, saveSettings } from "./settings.ts";
+import type { AppSettings } from "./settings.ts";
+import { MainMenu } from "./screens/MainMenu.tsx";
+import { SettingsScreen } from "./screens/SettingsScreen.tsx";
+import { GameScreen } from "./screens/GameScreen.tsx";
+import { menuAudio } from "./audio/menuAudio.ts";
 
 type Screen = "menu" | "settings" | "game";
 
@@ -28,6 +29,21 @@ export function App() {
     saveSettings(settings);
   }, [settings]);
 
+  useEffect(() => {
+    menuAudio.setSettings(settings);
+  }, [settings]);
+
+  useEffect(() => {
+    if (screen === "game") menuAudio.deactivate();
+    else menuAudio.activate();
+  }, [screen]);
+
+  useEffect(() => {
+    const onPageHide = (): void => menuAudio.dispose();
+    window.addEventListener("pagehide", onPageHide);
+    return () => window.removeEventListener("pagehide", onPageHide);
+  }, []);
+
   const updateSettings = useCallback(
     (patch: Partial<AppSettings>): void => {
       setSettings((current) => ({ ...current, ...patch }));
@@ -40,10 +56,12 @@ export function App() {
   }, []);
 
   const backToMenu = useCallback((): void => {
+    menuAudio.activate();
     setScreen("menu");
   }, []);
 
   const startGame = useCallback((): void => {
+    menuAudio.playStart();
     setScreen("game");
   }, []);
 

@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { GameSession } from "../../game/GameSession";
-import type { ObjectiveSnapshot } from "../../game/objectives/objectiveTracker";
-import type { Translator } from "../i18n";
-import type { AppSettings } from "../settings";
-import { GameCanvas } from "../components/GameCanvas";
-import { MenuButton } from "../components/MenuButton";
-import { SettingsForm } from "../components/SettingsForm";
+import type { GameSession } from "../../game/GameSession.ts";
+import type { ObjectiveSnapshot } from "../../game/objectives/objectiveTracker.ts";
+import type { Translator } from "../i18n.ts";
+import type { AppSettings } from "../settings.ts";
+import { GameCanvas } from "../components/GameCanvas.tsx";
+import { MenuButton } from "../components/MenuButton.tsx";
+import { SettingsForm } from "../components/SettingsForm.tsx";
 
 type PauseView = "none" | "pause" | "settings";
 
@@ -35,6 +35,7 @@ export function GameScreen({
     if (session) {
       session.setInteractionHintCallback(setInteractionHint);
       session.setObjectiveCallback(setObjectiveSnapshot);
+      session.setBrightness(settings.brightness);
     }
   }, []);
 
@@ -61,6 +62,11 @@ export function GameScreen({
     setView("none");
     onExit();
   }, [onExit]);
+
+  // Apply brightness changes to the running session immediately.
+  useEffect(() => {
+    sessionRef.current?.setBrightness(settings.brightness);
+  }, [settings.brightness]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent): void => {
@@ -95,6 +101,7 @@ export function GameScreen({
         mouseSensitivityX={settings.mouseSensitivityX}
         mouseSensitivityY={settings.mouseSensitivityY}
         invertMouseY={settings.invertMouseY}
+        brightness={settings.brightness}
       />
 
       <div className="hud" aria-hidden={view !== "none"}>

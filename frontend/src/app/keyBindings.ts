@@ -5,7 +5,7 @@
  * Integrates with InputMapper's BindingConfig.
  */
 
-import type { BindingConfig } from "../game/input/InputMapper";
+import type { BindingConfig } from "../game/input/InputMapper.ts";
 
 export const KEY_BINDINGS_STORAGE_KEY = "night-shift.keybindings.v1";
 

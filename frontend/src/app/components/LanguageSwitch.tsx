@@ -1,4 +1,6 @@
-import type { Language } from "../i18n";
+import type { Language } from "../i18n.ts";
+import { menuAudio } from "../audio/menuAudio.ts";
+import { useCallback } from "react";
 
 export interface LanguageSwitchProps {
   language: Language;
@@ -17,6 +19,10 @@ export function LanguageSwitch({
   onChange,
   label,
 }: LanguageSwitchProps) {
+  const handleHover = useCallback((): void => {
+    menuAudio.playHover();
+  }, []);
+
   return (
     <div className="language-switch" role="group" aria-label={label}>
       {OPTIONS.map((option) => (
@@ -26,6 +32,7 @@ export function LanguageSwitch({
           className="language-switch__option"
           aria-pressed={language === option.value}
           onClick={() => onChange(option.value)}
+          onMouseEnter={handleHover}
         >
           {option.name}
         </button>

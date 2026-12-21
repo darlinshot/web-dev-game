@@ -1,8 +1,8 @@
 import { useEffect } from "react";
-import type { AppSettings } from "../settings";
-import type { Translator } from "../i18n";
-import { MenuButton } from "../components/MenuButton";
-import { SettingsForm } from "../components/SettingsForm";
+import type { AppSettings } from "../settings.ts";
+import type { Translator } from "../i18n.ts";
+import { MenuButton } from "../components/MenuButton.tsx";
+import { SettingsForm } from "../components/SettingsForm.tsx";
 
 export interface SettingsScreenProps {
   t: Translator;
