@@ -237,7 +237,7 @@ test("once is not re-entered by a nested fire", () => {
   assert.equal(calls, 1);
 });
 
-test("destroy disconnects all listeners and the signal remains reusable", () => {
+test("destroy disconnects all listeners and permanently closes the signal", () => {
   const signal = new Signal();
   const calls: string[] = [];
 
@@ -248,17 +248,17 @@ test("destroy disconnects all listeners and the signal remains reusable", () => 
 
   assert.equal(first.connected, false);
   assert.equal(second.connected, false);
+  signal.fire();
   assert.equal(calls.length, 0);
 
-  // destroy() aliases disconnectAll(), so calling it twice must not throw.
-  assert.doesNotThrow(() => signal.destroy());
+  // Locked Signal contract: destroy is irreversible and throws on repeat.
+  assert.throws(() => signal.destroy(), /Cannot destroy a destroyed Signal\./);
 
-  // The signal stays reusable after destroy().
+  // Connections made after destroy are inert.
   const third = signal.connect(() => calls.push("third"));
   signal.fire();
-
-  assert.deepEqual(calls, ["third"]);
-  assert.equal(third.connected, true);
+  assert.deepEqual(calls, []);
+  assert.equal(third.connected, false);
 });
 
 test("a throwing listener does not stop the remaining listeners", () => {

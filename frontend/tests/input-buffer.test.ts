@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { InputBuffer, DEFAULT_ACTION_BUFFER_CONFIG } from "../src/game/input/InputBuffer.ts";
-import type { InputIntent } from "../src/game/input/PlayerInput.ts";
 
 test("InputBuffer initial state", () => {
   const buffer = new InputBuffer();

@@ -105,6 +105,7 @@ test("processed GLB embeds every texture as an aligned, decodable <=256px PNG", 
   assert.ok(gltf.images && original.gltf.images);
   assert.equal(gltf.images.length, original.gltf.images.length, "all original images must be retained");
   assert.ok(gltf.bufferViews && gltf.buffers?.[0]);
+  const bufferViews: GltfBufferView[] = gltf.bufferViews;
 
   const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   const pngEnd = Buffer.from([0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82]);
@@ -113,7 +114,7 @@ test("processed GLB embeds every texture as an aligned, decodable <=256px PNG", 
   for (const [index, image] of gltf.images.entries()) {
     assert.equal(image.mimeType, "image/png", `image ${index} must be PNG`);
     assert.equal(typeof image.bufferView, "number", `image ${index} must be embedded`);
-    const view = gltf.bufferViews[image.bufferView as number];
+    const view: GltfBufferView | undefined = bufferViews[image.bufferView as number];
     assert.ok(view, `image ${index} has a valid bufferView`);
     const start = view.byteOffset ?? 0;
     assert.equal(start % 4, 0, `image ${index} bufferView must be 4-byte aligned`);

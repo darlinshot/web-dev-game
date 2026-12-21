@@ -34,17 +34,22 @@ test("normalizeSettings clamps volume and falls back to English", () => {
     language: "xx",
     masterVolume: 4,
     musicVolume: -2,
+    ambienceVolume: 9,
     sfxVolume: "loud",
+    muted: "yes",
   });
 
   assert.deepEqual(normalized, {
     language: "en",
     masterVolume: 1,
     musicVolume: 0,
+    ambienceVolume: 1,
     sfxVolume: DEFAULT_SETTINGS.sfxVolume,
+    muted: false,
     mouseSensitivityX: DEFAULT_SETTINGS.mouseSensitivityX,
     mouseSensitivityY: DEFAULT_SETTINGS.mouseSensitivityY,
     invertMouseY: DEFAULT_SETTINGS.invertMouseY,
+    brightness: DEFAULT_SETTINGS.brightness,
   });
 });
 
@@ -54,10 +59,13 @@ test("saveSettings round-trips through storage", () => {
     language: "vi" as const,
     masterVolume: 0.35,
     musicVolume: 0.2,
+    ambienceVolume: 0.45,
     sfxVolume: 0.9,
+    muted: true,
     mouseSensitivityX: 1.5,
     mouseSensitivityY: 0.8,
     invertMouseY: true,
+    brightness: 1,
   };
 
   saveSettings(settings, storage);
