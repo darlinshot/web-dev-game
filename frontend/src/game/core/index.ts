@@ -1,14 +1,16 @@
-export { Connection, Signal } from "./Signal";
-export type { SignalCallback } from "./Signal";
-export { Node } from "./Node";
-export type { NodeConstructor } from "./Node";
-export { Node3D } from "./Node3D";
-export { SceneTree } from "./SceneTree";
-export type { SceneTreeOptions } from "./SceneTree";
-export { Input } from "./Input";
-export { Time } from "./Time";
-export { RenderHooks } from "./RenderHooks";
-export type { RenderHookCallback } from "./RenderHooks";
-export { ResourceTracker } from "./ResourceTracker";
-export type { ResourceInfo, ResourceTrackerOptions } from "./ResourceTracker";
-export { ResourceTrackerHelpers } from "./ResourceTracker";
+export { World } from "./World.ts"
+export { BasePart } from "./BasePart.ts"
+export { Physics, init } from "./Physics.ts"
+export { Maid } from "./Maid.ts"
+export { Connection, Signal } from "./Signal.ts"
+export { Node } from "./Node.ts"
+export { Node3D } from "./Node3D.ts"
+export { Light } from "./Light.ts"
+export { Camera } from "./Camera.ts"
+export { NormalId, normalIdDirection } from "./NormalId.ts"
+export { Input } from "./Input.ts"
+export { Time } from "./Time.ts"
+export { RenderHooks } from "./RenderHooks.ts"
+export { ResourceTracker, ResourceTrackerHelpers } from "./ResourceTracker.ts"
+export type { ResourceInfo, ResourceTrackerOptions } from "./ResourceTracker.ts"
+export type { RenderHookCallback } from "./RenderHooks.ts"

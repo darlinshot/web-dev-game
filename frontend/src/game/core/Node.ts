@@ -1,377 +1,329 @@
-import { Signal } from "./Signal";
-import type { SceneTree } from "./SceneTree";
+import { Signal } from "./Signal.ts"
+import type { World } from "./World.ts"
 
 /** Constructor type used for `getChild`/`find` queries. */
-export type NodeConstructor<T extends Node> = new (...args: never[]) => T;
+export type NodeConstructor<T extends Node> = new (...args: never[]) => T
 
 /**
  * Base class for everything in the game world.
  *
- * Nodes form a tree. They have lifecycle hooks, can be grouped, and are
- * owned/destroyed through the tree rather than ad-hoc globals. Spatial
- * behavior lives in Node3D; this class stays non-spatial so things like
- * Skybox or behavior nodes can participate in the same lifecycle.
+ * This is the source engine's parent-owned node (one tree, `Maid`-style
+ * teardown) extended with the legacy lifecycle/group API that the game's
+ * nodes and level compose against. There is a single runtime owner
+ * ({@link World}); `tree` resolves to that World through the parent chain.
  */
 export class Node {
-  name: string;
-  parent: Node | null = null;
-  tree: SceneTree | null = null;
+  name: string
 
-  /** Fired after the node enters the active tree. */
-  readonly entered = new Signal<[]>();
-  /** Fired once after the node and its children have completed onReady. */
-  readonly ready = new Signal<[]>();
-  /** Fired when the node leaves the active tree. */
-  readonly exited = new Signal<[]>();
-  /** Fired after destruction completes. */
-  readonly destroyed = new Signal<[Node]>();
+  private _parent: Node | null = null
+  private _children: Node[] = []
+  private _destroyed = false
+  private _queuedForFree = false
+  private _groups = new Set<string>()
+  private _readyCalled = false
+  private _tree: World | null = null
 
-  private _children: Node[] = [];
-  private _readyCalled = false;
-  private _destroyed = false;
-  private _queuedForFree = false;
-  private _groups = new Set<string>();
+  readonly childAdded = new Signal<[child: Node]>()
+  readonly entered = new Signal<[]>()
+  readonly ready = new Signal<[]>()
+  readonly exited = new Signal<[]>()
+  readonly destroyed = new Signal<[node: Node]>()
 
   constructor(name: string = this.constructor.name) {
-    this.name = name;
+    this.name = name
   }
 
-  /** Live child list (read-only view). */
-  get children(): readonly Node[] {
-    return this._children;
+  get isDestroyed(): boolean { return this._destroyed }
+  get _isQueuedForFree(): boolean { return this._queuedForFree }
+  _clearQueuedForFree(): void { this._queuedForFree = false }
+
+  /** The node's live child list (copy). */
+  get children(): readonly Node[] { return [...this._children] }
+
+  /** The owning World once this node is attached, otherwise null. */
+  get tree(): World | null { return this._tree }
+
+  get parent(): Node | null { return this._parent }
+  set parent(node: Node | null) {
+    this.assertNotDestroyed()
+    if (node) node.assertNotDestroyed()
+    if (node === this._parent) return
+    if (node) node.addChild(this)
+    else this._parent?.removeChild(this)
   }
 
-  get isDestroyed(): boolean {
-    return this._destroyed;
-  }
+  // --- Tree composition -------------------------------------------------
 
-  /** @internal Whether this node is currently queued for deferred destruction. */
-  get _isQueuedForFree(): boolean {
-    return this._queuedForFree;
-  }
-
-  /** @internal Clear the queue marker when the tree flushes it. */
-  _clearQueuedForFree(): void {
-    this._queuedForFree = false;
-  }
-
-  /**
-   * Add a child to this node.
-   * Reparents if needed, enforces unique sibling names, and enters the
-   * tree immediately when this node is already active.
-   */
   addChild(child: Node): this {
+    this.assertNotDestroyed()
+    child.assertNotDestroyed()
     if (child === this) {
-      throw new Error(`Cannot add node "${this.name}" as a child of itself.`);
+      throw new Error(`Cannot add node "${child.name}" as a child of itself.`)
     }
-    if (child.contains(this)) {
-      throw new Error(
-        `Cannot add "${child.name}" as a child of "${this.name}": it would create a cycle.`,
-      );
-    }
-    if (child.parent) {
-      child.parent.removeChild(child);
+    if (child.isDescendantOf(this)) {
+      throw new Error(`Cannot add "${child.name}" as a descendant of itself.`)
     }
 
-    child.name = this._ensureUniqueName(child.name, child);
-    this._children.push(child);
-    child.parent = this;
+    const oldParent = child._parent
+    if (oldParent) oldParent.removeChild(child)
 
-    if (this.tree) {
-      child._enterTree(this.tree);
-    }
-    return this;
+    child.name = this.ensureUniqueName(child.name, child)
+    this._children.push(child)
+    child._parent = this
+    child.onParentChanged(oldParent, this)
+    this.childAdded.fire(child)
+
+    if (this._tree) child.enterTree(this._tree)
+    return this
   }
 
-  /**
-   * Remove a child from this node. The child leaves the tree but is not destroyed.
-   */
   removeChild(child: Node): void {
-    const idx = this._children.indexOf(child);
-    if (idx === -1) return;
-    if (child.tree) {
-      child._exitTree();
-    }
-    this._children.splice(idx, 1);
-    child.parent = null;
+    this.assertNotDestroyed()
+    const index = this._children.indexOf(child)
+    if (index === -1) return
+    this._children.splice(index, 1)
+    child._parent = null
+    if (child._tree) child.exitTree()
+    child.onParentChanged(this, null)
   }
 
-  /** Find a direct child by name, optionally narrowed to a constructor. */
-  getChild<T extends Node = Node>(
-    name: string,
-    ctor?: NodeConstructor<T>,
-  ): T | null {
-    for (const child of this._children) {
-      if (child.name !== name) continue;
-      if (ctor && !(child instanceof ctor)) continue;
-      return child as T;
-    }
-    return null;
-  }
-
-  /** Return direct children, optionally filtered by constructor. */
   getChildren<T extends Node = Node>(ctor?: NodeConstructor<T>): T[] {
-    if (!ctor) return this._children.slice() as T[];
-    return this._children.filter((c): c is T => c instanceof ctor);
+    this.assertNotDestroyed()
+    const children = [...this._children]
+    if (!ctor) return children as T[]
+    return children.filter((child): child is T => child instanceof ctor)
   }
 
-  /** Depth-first search for the first matching descendant. */
+  getChild<T extends Node = Node>(name: string, ctor?: NodeConstructor<T>): T | null {
+    this.assertNotDestroyed()
+    for (const child of this._children) {
+      if (child.name !== name) continue
+      if (ctor && !(child instanceof ctor)) continue
+      return child as T
+    }
+    return null
+  }
+
+  findFirstChild(name: string): Node | null {
+    return this.getChild(name)
+  }
+
   find<T extends Node>(ctor: NodeConstructor<T>): T | null {
+    this.assertNotDestroyed()
     for (const child of this._children) {
-      if (child instanceof ctor) return child;
-      const found = child.find(ctor);
-      if (found) return found;
+      if (child instanceof ctor) return child
+      const nested = child.find(ctor)
+      if (nested) return nested
     }
-    return null;
+    return null
   }
 
-  /** Depth-first search returning all matching descendants. */
   findAll<T extends Node>(ctor: NodeConstructor<T>): T[] {
-    const out: T[] = [];
-    this._collectAll(ctor, out);
-    return out;
-  }
-
-  private _collectAll<T extends Node>(ctor: NodeConstructor<T>, out: T[]): void {
+    this.assertNotDestroyed()
+    const result: T[] = []
     for (const child of this._children) {
-      if (child instanceof ctor) out.push(child);
-      child._collectAll(ctor, out);
+      if (child instanceof ctor) result.push(child)
+      result.push(...child.findAll(ctor))
     }
+    return result
   }
 
-  /** Get the parent, optionally narrowed to a constructor. */
   getParent<T extends Node = Node>(ctor?: NodeConstructor<T>): T | null {
-    if (!this.parent) return null;
-    if (!ctor || this.parent instanceof ctor) return this.parent as T;
-    return null;
+    if (!this._parent) return null
+    if (!ctor || this._parent instanceof ctor) return this._parent as T
+    return null
   }
 
-  /**
-   * Resolve a simple relative path like "A/B/C".
-   * No wildcards; intended for small, stable hierarchies.
-   */
   getNode<T extends Node = Node>(path: string): T | null {
-    const parts = path.split("/").filter((p) => p.length > 0);
-    let current: Node | null = this;
+    const parts = path.split("/").filter((part) => part.length > 0)
+    let current: Node | null = this
     for (const part of parts) {
-      if (!current) return null;
-      current = current.getChild(part);
+      if (!current) return null
+      current = current.getChild(part)
     }
-    return current as T | null;
+    return current as T | null
   }
 
-  /** Whether this node is an ancestor of (or the same as) the given node. */
   contains(node: Node): boolean {
-    let cur: Node | null = node;
-    while (cur) {
-      if (cur === this) return true;
-      cur = cur.parent;
+    let current: Node | null = node
+    while (current) {
+      if (current === this) return true
+      current = current.parent
     }
-    return false;
+    return false
   }
 
-  // --- Groups ---
+  isDescendantOf(target: Node): boolean {
+    return target.contains(this)
+  }
 
-  /** Add this node to a named group. Registers with the tree if active. */
+  /** Walk ancestors and return the first matching type (or any Node3D/World). */
+  firstValidParent(
+    returnIf?: abstract new (...args: never[]) => unknown | null,
+  ): Node | null {
+    let current = this._parent
+    while (current) {
+      if (returnIf === undefined) return current
+      if (returnIf === null) { /* only null satisfies */ }
+      else if (current instanceof returnIf) return current
+      current = current.parent
+    }
+    return null
+  }
+
+  clearAllChildren(): void {
+    for (const child of this.getChildren()) {
+      if (child.parent === this) child.destroy()
+    }
+    this._children = []
+  }
+
+  // --- Groups -----------------------------------------------------------
+
   addToGroup(group: string): this {
-    if (this._groups.has(group)) return this;
-    this._groups.add(group);
-    this.tree?._registerGroup(group, this);
-    return this;
+    if (this._groups.has(group)) return this
+    this._groups.add(group)
+    this._tree?.registerGroup(group, this)
+    return this
   }
 
-  /** Remove this node from a named group. */
   removeFromGroup(group: string): this {
-    if (!this._groups.has(group)) return this;
-    this._groups.delete(group);
-    this.tree?._unregisterGroup(group, this);
-    return this;
+    if (!this._groups.has(group)) return this
+    this._groups.delete(group)
+    this._tree?.unregisterGroup(group, this)
+    return this
   }
 
   isInGroup(group: string): boolean {
-    return this._groups.has(group);
+    return this._groups.has(group)
   }
 
-  /** @internal Groups this node belongs to (used by SceneTree registration). */
   _getGroups(): ReadonlySet<string> {
-    return this._groups;
+    return this._groups
   }
 
-  // --- Lifecycle hooks (override in subclasses) ---
+  // --- Lifecycle --------------------------------------------------------
 
-  /** Called when the node enters the active tree. Parent before children. */
+  protected onParentChanged(_oldParent: Node | null, _newParent: Node | null): void {}
   protected onEnter(): void {}
-  /** Called once after the node and all its children have entered. Children before parent. */
   protected onReady(): void {}
-  /** Called every frame while the tree is not paused. Parent before children. */
   protected onUpdate(_dt: number): void {}
-  /** Called at a fixed timestep while the tree is not paused. Parent before children. */
   protected onFixedUpdate(_dt: number): void {}
-  /** Called when the node leaves the active tree. Children before parent. */
   protected onExit(): void {}
-  /** Called exactly once by destroy() to free owned resources. */
+  protected onDestroy(): void {}
   protected onDispose(): void {}
 
-  // --- Engine-internal lifecycle ---
-
-  /**
-   * @internal Enter this node (and its subtree) into a tree.
-   * Parent enters before children; ready runs after children are ready.
-   */
-  _enterTree(tree: SceneTree): void {
-    this.tree = tree;
-    // Register groups before onEnter so handlers can query them.
-    for (const group of this._groups) {
-      tree._registerGroup(group, this);
-    }
-    this.onEnter();
-    this.entered.fire();
-
-    // Snapshot in case onEnter mutates children.
-    const children = this._children.slice();
-    for (const child of children) {
-      if (child.parent === this && !child.tree) {
-        child._enterTree(tree);
-      }
-    }
-
-    this._runReadyIfNeeded();
+  /** Called on World itself so descendants inherit the tree. Internal. */
+  protected setAsTreeRoot(): void {
+    this._tree = this as unknown as World
+    this._readyCalled = true
   }
 
-  private _runReadyIfNeeded(): void {
-    if (this._readyCalled || !this.tree) return;
-    // Children must be ready before parent.
-    for (const child of this._children) {
-      child._runReadyIfNeeded();
+  private enterTree(tree: World): void {
+    if (this._tree === tree) return
+    this._tree = tree
+    for (const group of this._groups) tree.registerGroup(group, this)
+    this.onEnter()
+    this.entered.fire()
+
+    for (const child of [...this._children]) {
+      if (child.parent === this && !child._tree) child.enterTree(tree)
     }
-    if (this._readyCalled || !this.tree) return;
-    this._readyCalled = true;
-    this.onReady();
-    this.ready.fire();
+    this.runReadyIfNeeded()
   }
 
-  /**
-   * @internal Per-frame update. Iterates a snapshot so child mutation is safe.
-   */
-  _update(dt: number): void {
-    if (this._destroyed || !this.tree) return;
-    this.onUpdate(dt);
-    const children = this._children.slice();
-    for (const child of children) {
-      if (!child._destroyed && child.tree === this.tree && child.parent === this) {
-        child._update(dt);
-      }
+  private runReadyIfNeeded(): void {
+    if (this._readyCalled || !this._tree) return
+    for (const child of [...this._children]) child.runReadyIfNeeded()
+    if (this._readyCalled || !this._tree) return
+    this._readyCalled = true
+    this.onReady()
+    this.ready.fire()
+  }
+
+  private exitTree(): void {
+    const tree = this._tree
+    if (!tree) return
+    for (const child of [...this._children]) {
+      if (child._tree) child.exitTree()
+    }
+    for (const group of this._groups) tree.unregisterGroup(group, this)
+    this.onExit()
+    this._tree = null
+    this._readyCalled = false
+    this.exited.fire()
+  }
+
+  update(dt: number): void {
+    if (this._destroyed) return
+    this.onUpdate(dt)
+    for (const child of [...this._children]) {
+      if (!child._destroyed && child.parent === this) child.update(dt)
     }
   }
 
-  /** @internal Fixed-timestep update. Iterates a snapshot so child mutation is safe. */
-  _fixedUpdate(dt: number): void {
-    if (this._destroyed || !this.tree) return;
-    this.onFixedUpdate(dt);
-    const children = this._children.slice();
-    for (const child of children) {
-      if (!child._destroyed && child.tree === this.tree && child.parent === this) {
-        child._fixedUpdate(dt);
-      }
+  /** Legacy internal alias. */
+  _update(dt: number): void { this.update(dt) }
+
+  fixedUpdate(dt: number): void {
+    if (this._destroyed) return
+    this.onFixedUpdate(dt)
+    for (const child of [...this._children]) {
+      if (!child._destroyed && child.parent === this) child.fixedUpdate(dt)
     }
   }
 
-  /**
-   * @internal Exit this node (and its subtree) from the active tree.
-   * Children exit first, then the parent.
-   */
-  _exitTree(): void {
-    const tree = this.tree;
-    if (!tree) return;
+  /** Legacy internal alias. */
+  _fixedUpdate(dt: number): void { this.fixedUpdate(dt) }
 
-    // Snapshot for safe iteration if onExit mutates children.
-    const children = this._children.slice();
-    for (const child of children) {
-      if (child.tree) {
-        child._exitTree();
-      }
-    }
-
-    for (const group of this._groups) {
-      tree._unregisterGroup(group, this);
-    }
-
-    this.onExit();
-    this.tree = null;
-    this._readyCalled = false;
-    this.exited.fire();
-  }
-
-  // --- Destruction ---
-
-  /**
-   * Queue destruction to happen at the end of the current frame.
-   * Safe to call during updates; preferred for gameplay code.
-   */
   queueFree(): void {
-    if (this._destroyed || this._queuedForFree) return;
-    this._queuedForFree = true;
-    if (this.tree) {
-      this.tree._enqueueFree(this);
-    } else {
-      // Not in a tree: destroy immediately since there's no frame to flush.
-      this.destroy();
-    }
+    if (this._destroyed || this._queuedForFree) return
+    this._queuedForFree = true
+    if (this._tree) this._tree.enqueueFree(this)
+    else this.destroy()
   }
 
-  /**
-   * Destroy this node immediately. Detaches from parent, destroys children
-   * first, exits the tree if needed, disposes resources, and marks destroyed.
-   * Calling twice is a no-op.
-   */
   destroy(): void {
-    if (this._destroyed) return;
-    this._destroyed = true;
-    this._queuedForFree = false;
+    if (this._destroyed) return
+    this._destroyed = true
+    this._queuedForFree = false
 
-    // Detach from parent without triggering a standalone exit (we handle it).
-    if (this.parent) {
-      const parent = this.parent;
-      const idx = parent._children.indexOf(this);
-      if (idx !== -1) parent._children.splice(idx, 1);
-      this.parent = null;
+    if (this._parent) {
+      const index = this._parent._children.indexOf(this)
+      if (index !== -1) this._parent._children.splice(index, 1)
+      this._parent = null
     }
 
-    // Destroy children first (snapshot; child.destroy() will detach itself).
-    const children = this._children.slice();
-    for (const child of children) {
-      child.destroy();
-    }
-    this._children.length = 0;
+    if (this._tree) this.exitTree()
 
-    // If still in a tree (e.g. destroyed directly while active), exit cleanly.
-    if (this.tree) {
-      for (const group of this._groups) {
-        this.tree._unregisterGroup(group, this);
-      }
-      this.onExit();
-      this.tree = null;
-      this._readyCalled = false;
-      this.exited.fire();
-    }
+    const children = [...this._children]
+    for (const child of children) child.destroy()
+    this._children = []
 
-    this.onDispose();
-    this.destroyed.fire(this);
+    this.onDestroy()
+    this.onDispose()
+    this.destroyed.fire(this)
 
-    // Release listeners to avoid retaining closures after teardown.
-    this.entered.disconnectAll();
-    this.ready.disconnectAll();
-    this.exited.disconnectAll();
-    this.destroyed.disconnectAll();
+    this.childAdded.disconnectAll()
+    this.entered.disconnectAll()
+    this.ready.disconnectAll()
+    this.exited.disconnectAll()
+    this.destroyed.disconnectAll()
   }
 
-  private _ensureUniqueName(name: string, child: Node): string {
-    let candidate = name;
-    let n = 2;
-    while (this._children.some((c) => c !== child && c.name === candidate)) {
-      candidate = `${name}${n}`;
-      n += 1;
+  protected assertNotDestroyed(): void {
+    if (this._destroyed) {
+      throw new Error(`Node "${this.name}" is destroyed. Cannot complete operation.`)
     }
-    return candidate;
+  }
+
+  private ensureUniqueName(name: string, child: Node): string {
+    let candidate = name
+    let index = 2
+    while (this._children.some((existing) => existing !== child && existing.name === candidate)) {
+      candidate = `${name}${index}`
+      index += 1
+    }
+    return candidate
   }
 }
