@@ -1,4 +1,4 @@
-import { NIGHT_CONFIGS_MAP, getNightConfig } from "./NightConfigs";
+import { NIGHT_CONFIGS_MAP, getNightConfig } from "./NightConfigs.ts";
 
 /**
  * Manages night progression and shift lifecycle.

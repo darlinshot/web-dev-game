@@ -1,2 +1,2 @@
-export { AssetLoader, createAssetLoader } from "./AssetLoader";
-export type { GLTFLoadResult, AssetLoadOptions } from "./AssetLoader";
+export { AssetLoader, createAssetLoader, disposeGLTFResources } from "./AssetLoader.ts";
+export type { GLTFLoadResult, AssetLoadOptions } from "./AssetLoader.ts";

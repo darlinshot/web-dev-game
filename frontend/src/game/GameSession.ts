@@ -1,12 +1,20 @@
-import { SceneTree } from "./core/SceneTree";
-import type { SceneTreeOptions } from "./core/SceneTree";
-import { buildTestLevel } from "./levels/TestLevel";
-import type { ObjectiveSnapshot } from "./objectives/objectiveTracker";
+import { World } from "./core/World.ts";
+import { init as initPhysics } from "./core/Physics.ts";
+import { buildTestLevel } from "./levels/TestLevel.ts";
+import type { ObjectiveSnapshot } from "./objectives/objectiveTracker.ts";
 
 export interface MouseSensitivityOptions {
   mouseSensitivityX?: number;
   mouseSensitivityY?: number;
   invertMouseY?: boolean;
+  brightness?: number;
+}
+
+export interface GameSessionOptions extends MouseSensitivityOptions {
+  fixedDelta?: number;
+  maxFixedSubsteps?: number;
+  maxDelta?: number;
+  trackResources?: boolean;
 }
 
 /**
@@ -31,43 +39,44 @@ export interface GameSession {
   setInteractionHintCallback(callback: (description: string | null) => void): void;
   /** Set callback for objective snapshots. Replays the latest snapshot immediately upon registration. */
   setObjectiveCallback(callback: (snapshot: ObjectiveSnapshot | null) => void): void;
+  /** Set screen brightness multiplier (0.5–1.5). Applied immediately. */
+  setBrightness(value: number): void;
   /** Stop the loop and release every engine-owned resource. Idempotent. */
   dispose(): void;
-  /** DEBUG: Access to the internal SceneTree for diagnostics. */
-  readonly debugTree?: SceneTree;
+  /** DEBUG: Access to the internal runtime World for diagnostics. */
+  readonly debugTree?: World;
 }
 
 /**
  * Create the demo level and return a controllable session.
  *
- * The session does not auto-start: the UI decides when the shift begins.
+ * Rapier is initialized before the runtime is created; the session does not
+ * auto-start, so the UI decides when the shift begins.
  */
-export function createGameSession(
+export async function createGameSession(
   container: HTMLElement,
-  options: SceneTreeOptions & MouseSensitivityOptions = {},
-): GameSession {
-  // Declare all variables at the top to avoid temporal dead zone issues
+  options: GameSessionOptions = {},
+): Promise<GameSession> {
+  await initPhysics();
+
+  let world: World | undefined;
   let disposed = false;
   let hintCallback: (description: string | null) => void = () => {};
   let objectiveCallback: (snapshot: ObjectiveSnapshot | null) => void = () => {};
   let latestObjectiveSnapshot: ObjectiveSnapshot | null = null;
 
-  let tree: SceneTree | undefined;
   try {
-    const {
-      mouseSensitivityX,
-      mouseSensitivityY,
-      invertMouseY,
-      ...sceneTreeOptions
-    } = options;
-    tree = new SceneTree(container, {
-      ...sceneTreeOptions,
-      mouseSensitivityX,
-      mouseSensitivityY,
-      invertMouseY,
-    });
+    world = new World("NightShift", container);
+    world.resourceTracker.setEnabled(options.trackResources ?? false);
+    world.fixedDelta = options.fixedDelta ?? 1 / 60;
+    world.maxFixedSubstep = options.maxFixedSubsteps ?? 5;
+    world.maxDelta = options.maxDelta ?? 0.1;
+    world.mouseSensitivityX = options.mouseSensitivityX ?? 1;
+    world.mouseSensitivityY = options.mouseSensitivityY ?? 1;
+    world.invertMouseY = options.invertMouseY ?? false;
+    world.setBrightness(options.brightness ?? 1);
     buildTestLevel(
-      tree,
+      world,
       (description) => {
         hintCallback(description);
       },
@@ -78,41 +87,46 @@ export function createGameSession(
     );
   } catch (error) {
     // Don't leave a canvas/WebGL context behind if level construction fails.
-    tree?.dispose();
+    world?.dispose();
     throw error;
   }
 
+  const runtime = world;
   return {
     get paused() {
-      return tree.paused;
+      return runtime.paused;
     },
     get disposed() {
       return disposed;
     },
     get debugTree() {
-      return tree;
+      return runtime;
     },
     start(): void {
       if (disposed) return;
-      tree.start();
+      runtime.start();
     },
     pause(): void {
       if (disposed) return;
-      tree.paused = true;
-      tree.input.exitPointerLock();
-      tree.clearInputBuffers();
+      runtime.paused = true;
+      runtime.input?.exitPointerLock();
+      runtime.clearInputBuffers();
     },
     resume(): void {
       if (disposed) return;
-      tree.paused = false;
-      tree.clearInputBuffers();
-      // Resume is triggered by a user gesture (button/key), so re-acquiring
-      // pointer lock here restores mouse look after the pause menu.
-      tree.input.requestPointerLock();
+      runtime.paused = false;
+      runtime.clearInputBuffers();
+      // Resume is triggered by a user gesture, so re-acquiring pointer lock
+      // here restores mouse look after the pause menu.
+      runtime.input?.requestPointerLock();
     },
     requestPointerLock(): void {
       if (disposed) return;
-      tree.input.requestPointerLock();
+      runtime.input?.requestPointerLock();
+    },
+    setBrightness(value: number): void {
+      if (disposed) return;
+      runtime.setBrightness(value);
     },
     setInteractionHintCallback(callback: (description: string | null) => void): void {
       if (disposed) return;
@@ -121,16 +135,12 @@ export function createGameSession(
     setObjectiveCallback(callback: (snapshot: ObjectiveSnapshot | null) => void): void {
       if (disposed) return;
       objectiveCallback = callback;
-      // Immediately replay the latest snapshot so the HUD is correct even if
-      // the callback is registered after the initial snapshot was pushed.
-      if (latestObjectiveSnapshot !== null) {
-        callback(latestObjectiveSnapshot);
-      }
+      if (latestObjectiveSnapshot !== null) callback(latestObjectiveSnapshot);
     },
     dispose(): void {
       if (disposed) return;
       disposed = true;
-      tree.dispose();
+      runtime.dispose();
     },
   };
 }

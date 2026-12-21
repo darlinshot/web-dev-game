@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import type { InteractableNodeOptions } from "./Interactable";
-import { InteractableNode } from "./Interactable";
-import { MeshNode } from "./MeshNode";
-import type { ObjectiveManager } from "./ObjectiveManager";
+import type { InteractableNodeOptions } from "./Interactable.ts";
+import { InteractableNode } from "./Interactable.ts";
+import { MeshNode } from "./MeshNode.ts";
+import type { ObjectiveManager } from "./ObjectiveManager.ts";
 
 /** Options for ShelfNode. */
 export interface ShelfNodeOptions extends InteractableNodeOptions {

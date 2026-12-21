@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Node3D } from "../core/Node3D";
+import { Node3D } from "../core/Node3D.ts";
 
 export interface MeshNodeOptions {
   castShadow?: boolean;
@@ -19,7 +19,7 @@ export interface MeshNodeOptions {
  * primitives created by the static helpers are owned by the node, while
  * caller-provided geometry/materials are left alone unless ownsResources is set.
  */
-export class MeshNode extends Node3D {
+export class MeshNode extends Node3D<THREE.Mesh> {
   readonly mesh: THREE.Mesh;
   private readonly ownsResources: boolean;
 
@@ -76,8 +76,11 @@ export class MeshNode extends Node3D {
    * Dispose owned GPU resources. Shared/caller-provided resources are not touched
    * unless ownsResources was explicitly set.
    */
-  protected override onDispose(): void {
-    if (!this.ownsResources) return;
+  protected override onDestroy(): void {
+    if (!this.ownsResources) {
+      super.onDestroy();
+      return;
+    }
     this.mesh.geometry.dispose();
     if (Array.isArray(this.mesh.material)) {
       for (const mat of this.mesh.material) {
@@ -86,6 +89,7 @@ export class MeshNode extends Node3D {
     } else {
       this.mesh.material.dispose();
     }
+    super.onDestroy();
   }
 
   /**

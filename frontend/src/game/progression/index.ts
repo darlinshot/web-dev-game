@@ -1,4 +1,4 @@
-export { NightProgression } from "./NightProgression";
+export { NightProgression } from "./NightProgression.ts";
 
 export {
   NIGHT_1_CONFIG,
@@ -8,7 +8,7 @@ export {
   NIGHT_5_CONFIG,
   DEFAULT_SHIFT_CONFIG,
   getNightConfig,
-} from "./NightConfigs";
+} from "./NightConfigs.ts";
 
 export type {
   ShiftConfig,
@@ -19,4 +19,4 @@ export type {
   ShiftEventType,
   ShiftRuntimeState,
   NightProgressionResult,
-} from "./types";
+} from "./types.ts";

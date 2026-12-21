@@ -11,21 +11,30 @@
  * Does NOT own keyboard polling — delegates to PlayerInput/Input.
  */
 
-import type { InputIntent, PlayerInputOptions } from "./PlayerInput";
-import { PlayerInput } from "./PlayerInput";
-import { loadKeyBindings, saveKeyBindings } from "../../app/keyBindings";
+import type { InputIntent, PlayerInputOptions } from "./PlayerInput.ts";
+import { PlayerInput } from "./PlayerInput.ts";
+import { loadKeyBindings, saveKeyBindings } from "../../app/keyBindings.ts";
+
+/** Movement axes with runtime key bindings. */
+export interface MovementBindings {
+  left: string[];
+  right: string[];
+  forward: string[];
+  backward: string[];
+}
 
 /** Serializable binding configuration for settings persistence. */
 export interface BindingConfig {
   /** Key codes bound to each intent. */
   intents: Record<InputIntent, string[]>;
   /** Optional custom movement bindings. */
-  movement?: {
-    left: string[];
-    right: string[];
-    forward: string[];
-    backward: string[];
-  };
+  movement?: MovementBindings;
+}
+
+/** Partial config accepted by `fromConfig`; omitted entries keep their current bindings. */
+export interface BindingConfigPatch {
+  intents?: Partial<Record<InputIntent, string[]>>;
+  movement?: Partial<MovementBindings>;
 }
 
 /** Result of a binding change operation. */
@@ -108,14 +117,9 @@ export class InputMapper {
   private _intentBindings: Record<InputIntent, string[]>;
 
   /** Current movement bindings. */
-  private _movementBindings: {
-    left: string[];
-    right: string[];
-    forward: string[];
-    backward: string[];
-  };
+  private _movementBindings: MovementBindings;
 
-  constructor(config?: Partial<BindingConfig>) {
+  constructor(config?: BindingConfigPatch) {
     this._intentBindings = { ...DEFAULT_INTENT_BINDINGS_CONFIG };
     this._movementBindings = {
       left: [...DEFAULT_MOVEMENT_BINDINGS.left],
@@ -179,7 +183,7 @@ export class InputMapper {
   }
 
   /** Restore bindings from a config object. */
-  fromConfig(config: Partial<BindingConfig>): void {
+  fromConfig(config: BindingConfigPatch): void {
     if (config.intents) {
       for (const intent of ["interact", "sprint", "hide", "cancel"] as InputIntent[]) {
         if (config.intents[intent]) {

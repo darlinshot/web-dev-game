@@ -1,4 +1,4 @@
-import type { NightConfig, NightNumber, ShiftConfig } from "./types";
+import type { NightConfig, NightNumber, ShiftConfig } from "./types.ts";
 
 /** Default shift configuration. */
 export const DEFAULT_SHIFT_CONFIG: ShiftConfig = {

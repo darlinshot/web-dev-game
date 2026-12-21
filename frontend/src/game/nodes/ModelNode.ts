@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { clone as cloneSceneGraph } from "three/examples/jsm/utils/SkeletonUtils.js";
-import { Node3D } from "../core/Node3D";
-import type { GLTFLoadResult } from "../assets/AssetLoader";
-import type { SceneTree } from "../core/SceneTree";
-import { ResourceTrackerHelpers } from "../core/ResourceTracker";
+import { Node3D } from "../core/Node3D.ts";
+import type { GLTFLoadResult } from "../assets/AssetLoader.ts";
+import type { ResourceTracker } from "../core/ResourceTracker.ts";
+import { ResourceTrackerHelpers } from "../core/ResourceTracker.ts";
 
 /** Material properties that may hold a Texture (used for tracking/disposal). */
 const TEXTURE_MAP_KEYS = [
@@ -96,7 +96,7 @@ function cloneSceneForReuse(scene: THREE.Group): THREE.Group {
  */
 function disposeObjectResources(
   root: THREE.Object3D,
-  tracker: SceneTree["resourceTracker"] | null,
+  tracker: ResourceTracker | null,
 ): void {
   const geometries = new Set<THREE.BufferGeometry>();
   const materials = new Set<THREE.Material>();
@@ -169,9 +169,9 @@ export class ModelNode extends Node3D {
 
   private readonly ownsResources: boolean;
   private readonly autoCreateMixer: boolean;
-  private resourceTracker: SceneTree["resourceTracker"] | null = null;
+  private resourceTracker: ResourceTracker | null = null;
   /** Tracker instance resources were last tracked with (null = not tracked yet). */
-  private _trackedBy: SceneTree["resourceTracker"] | null = null;
+  private _trackedBy: ResourceTracker | null = null;
 
   /**
    * Create a ModelNode from a pre-loaded GLTF result.
@@ -180,7 +180,7 @@ export class ModelNode extends Node3D {
    * @param loadResult - Result from AssetLoader.load()
    * @param options - Node options
    */
-  constructor(name: string, loadResult: GLTFLoadResult, options: ModelNodeOptions & { resourceTracker?: SceneTree["resourceTracker"] } = {}) {
+  constructor(name: string, loadResult: GLTFLoadResult, options: ModelNodeOptions & { resourceTracker?: ResourceTracker } = {}) {
     // Create a Group to hold the model, then wrap it in Node3D. A scene that
     // already has a parent is claimed by another ModelNode/container, so
     // clone it instead of stealing it (see cloneSceneForReuse).
@@ -292,16 +292,16 @@ export class ModelNode extends Node3D {
     url: string,
     assetLoader: {
       load(url: string): Promise<GLTFLoadResult>;
-      resourceTracker?: SceneTree["resourceTracker"] | null;
+      resourceTracker?: ResourceTracker | null;
     },
-    options: ModelNodeOptions & { resourceTracker?: SceneTree["resourceTracker"] } = {},
+    options: ModelNodeOptions & { resourceTracker?: ResourceTracker } = {},
   ): Promise<ModelNode> {
     const loadResult = await assetLoader.load(url);
     const sceneWasFresh = loadResult.scene.parent === null;
     try {
       return new ModelNode(name, loadResult, {
         ...options,
-        resourceTracker: options.resourceTracker ?? assetLoader.resourceTracker ?? null,
+        resourceTracker: options.resourceTracker ?? assetLoader.resourceTracker ?? undefined,
       });
     } catch (error) {
       // Construction claimed a freshly loaded scene and then failed: dispose

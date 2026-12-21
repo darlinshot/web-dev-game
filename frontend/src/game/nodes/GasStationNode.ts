@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { Node3D } from "../core/Node3D";
-import { AssetLoader } from "../assets/AssetLoader";
-import { ModelNode } from "./ModelNode";
-import { applyPS1TextureTreatment } from "../assets/ps1Texture";
+import { Node3D } from "../core/Node3D.ts";
+import { AssetLoader, disposeGLTFResources } from "../assets/AssetLoader.ts";
+import { ModelNode } from "./ModelNode.ts";
+import { applyPS1TextureTreatment } from "../assets/ps1Texture.ts";
 
 export interface GasStationNodeOptions {
   /**
@@ -53,6 +53,7 @@ export class GasStationNode extends Node3D {
   private readonly onMissing?: (errors: string[]) => void;
   private loader: AssetLoader | null = null;
   private loadToken = 0;
+  private manifestController: AbortController | null = null;
 
   constructor(name = "GasStation", options: GasStationNodeOptions = {}) {
     super(name, new THREE.Group());
@@ -68,11 +69,14 @@ export class GasStationNode extends Node3D {
 
   protected override onEnter(): void {
     super.onEnter();
+    this.manifestController = new AbortController();
     void this._loadFirstAvailable();
   }
 
   protected override onDispose(): void {
     this.loadToken++;
+    this.manifestController?.abort();
+    this.manifestController = null;
     this.loader?.dispose();
     this.loader = null;
     super.onDispose();
@@ -101,8 +105,12 @@ export class GasStationNode extends Node3D {
       if (token !== this.loadToken || this.isDestroyed) return;
       try {
         const result = await this.loader.load(url);
-        // AssetLoader disposes cancelled/late results itself; do not double-free.
-        if (token !== this.loadToken || this.isDestroyed) return;
+        // AssetLoader disposes loads it cancels while pending. Once resolved,
+        // the pending entry is gone, so a stale result must be freed here.
+        if (token !== this.loadToken || this.isDestroyed) {
+          disposeGLTFResources(result.gltf, tracker);
+          return;
+        }
 
         if (this.applyPs1Treatment) {
           applyPS1TextureTreatment(result.scene);
@@ -112,7 +120,7 @@ export class GasStationNode extends Node3D {
           ownsResources: true,
           castShadow: true,
           receiveShadow: true,
-          resourceTracker: tracker,
+          resourceTracker: tracker ?? undefined,
         });
         model.scale.setScalar(this.modelScale);
         model.position.set(this.modelPosition[0], this.modelPosition[1], this.modelPosition[2]);
@@ -140,7 +148,8 @@ export class GasStationNode extends Node3D {
 
   private async _readManifest(): Promise<string[]> {
     try {
-      const response = await fetch(this.manifestUrl);
+      const signal = this.manifestController?.signal;
+      const response = await fetch(this.manifestUrl, signal ? { signal } : undefined);
       if (!response.ok) return [];
       const data = (await response.json()) as GasStationManifest;
       return Array.isArray(data.assets) ? data.assets.filter((item): item is string => typeof item === "string") : [];

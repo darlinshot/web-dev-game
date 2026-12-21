@@ -1,22 +1,23 @@
 import * as THREE from "three";
-import { SceneTree } from "../core/SceneTree";
-import { CollisionWorld } from "../collision/CollisionWorld";
-import { CollisionLayer } from "../collision/CollisionLayers";
-import { CameraNode } from "../nodes/CameraNode";
-import { Character } from "../nodes/Character";
-import { FollowTarget } from "../nodes/FollowTarget";
-import { LightNode } from "../nodes/LightNode";
-import { MeshNode } from "../nodes/MeshNode";
-import { Skybox } from "../nodes/Skybox";
-import { InteractionSystem } from "../nodes/InteractionSystem";
-import { DoorNode } from "../nodes/DoorNode";
-import { LightSwitchNode } from "../nodes/LightSwitchNode";
-import { ObjectiveManager } from "../nodes/ObjectiveManager";
-import { FuelPumpNode } from "../nodes/FuelPumpNode";
-import { ShelfNode } from "../nodes/ShelfNode";
-import { GasStationNode } from "../nodes/GasStationNode";
-import { InputMapper, InputBuffer } from "../input";
-import { createNightOneTaskDefinitions } from "../objectives/objectiveTracker";
+import { World } from "../core/World.ts";
+import { StaticBoxCollider } from "../nodes/ColliderNodes.ts";
+import { CameraNode } from "../nodes/CameraNode.ts";
+import { CharacterController } from "../nodes/CharacterController.ts";
+import { PlayerInputBridge } from "../nodes/PlayerInputBridge.ts";
+import { LightNode } from "../nodes/LightNode.ts";
+import { MeshNode } from "../nodes/MeshNode.ts";
+import { Skybox } from "../nodes/Skybox.ts";
+import { InteractionSystem } from "../nodes/InteractionSystem.ts";
+import { DoorNode } from "../nodes/DoorNode.ts";
+import { LightSwitchNode } from "../nodes/LightSwitchNode.ts";
+import { ObjectiveManager } from "../nodes/ObjectiveManager.ts";
+import { FuelPumpNode } from "../nodes/FuelPumpNode.ts";
+import { ShelfNode } from "../nodes/ShelfNode.ts";
+import { GasStationNode } from "../nodes/GasStationNode.ts";
+import { MoonNode } from "../nodes/MoonNode.ts";
+import { MonsterShowcase } from "../nodes/MonsterShowcase.ts";
+import { InputBuffer } from "../input/index.ts";
+import { createNightOneTaskDefinitions } from "../objectives/objectiveTracker.ts";
 
 /** First-person eye height above the character origin. */
 const EYE_HEIGHT = 1.75;
@@ -45,48 +46,82 @@ const DRIVER_CAPSULE_RADIUS = 0.35;
  * @param onObjectiveChange called when the objective snapshot changes
  */
 export function buildTestLevel(
-  tree: SceneTree,
+  world: World,
   onTargetChange: (description: string | null) => void = () => {},
-  onObjectiveChange: (snapshot: import("../objectives/objectiveTracker").ObjectiveSnapshot) => void = () => {},
+  onObjectiveChange: (snapshot: import("../objectives/objectiveTracker.ts").ObjectiveSnapshot) => void = () => {},
 ): void {
-  const root = tree.root;
+  const root = world;
 
-  // Sky and atmosphere
+  /** Add an invisible fixed Rapier cuboid with an XZ footprint. */
+  let staticCounter = 0;
+  const addStaticBox = (
+    x: number,
+    z: number,
+    width: number,
+    depth: number,
+    height: number = 3,
+  ): StaticBoxCollider => {
+    staticCounter += 1;
+    const collider = new StaticBoxCollider(`StaticBox${staticCounter}`, [width, height, depth]);
+    collider.position.set(x, height / 2, z);
+    root.addChild(collider);
+    return collider;
+  };
+
+  // Sky and atmosphere - darker blue-black night with subtle moonlit gradient
   root.addChild(
     new Skybox("Sky", {
       kind: "gradient",
-      top: 0x0c0a08,
-      bottom: 0x1a1510,
+      top: 0x04040a,
+      bottom: 0x0f0d12,
     }),
   );
 
   // PS1-horror atmosphere: dark, foggy night. Restrained fog for gameplay visibility.
-  tree.scene.fog = new THREE.Fog(0x080605, 12, 60);
-  tree.scene.background = new THREE.Color(0x040302);
+  // Fog color slightly bluish to harmonize with moonlight
+  world.scene.fog = new THREE.Fog(0x06060c, 15, 70);
+  world.scene.background = new THREE.Color(0x020204);
 
   // Very subtle ambient - just enough to keep deep shadows from being pure black
   const ambient = new LightNode("Ambient", {
     kind: "ambient",
-    color: 0x4a4038,
-    intensity: 0.1,
+    color: 0x3a3530,
+    intensity: 0.08,
   });
   root.addChild(ambient);
 
-  // Moonlight directional - weak, cool, casts long shadows
+  // Add visible moon in the sky
+  const moonNode = new MoonNode("Moon", {
+    position: new THREE.Vector3(-25, 45, -60),
+    size: 6,
+    haloSize: 1.5,
+    moonColor: 0xf5e8d0,
+    haloColor: 0x8a88a8,
+  });
+  root.addChild(moonNode);
+
+  // Moonlight directional - cool blue-gray, illuminates forecourt and monster
   const moon = new LightNode("Moonlight", {
     kind: "directional",
-    color: 0x7a8a9a,
-    intensity: 0.12,
+    color: 0x8a9ab8,
+    intensity: 0.22,
     castShadow: true,
-    shadowMapSize: 1024,
-    shadowCameraSize: 32,
+    shadowMapSize: 2048,
+    shadowCameraSize: 40,
   });
-  // From high angle, casting shadows toward the forecourt
-  moon.position.set(8, 25, -8);
+  // Moon position: from the moon node direction, high angle
+  // Moon at (-25, 45, -60), shining toward forecourt center (~4, 0, -5)
+  moon.position.set(-25, 45, -60);
   if (moon.light instanceof THREE.DirectionalLight) {
-    moon.light.target.position.set(5, 0, -10);
-    moon.light.shadow.camera.near = 1;
-    moon.light.shadow.camera.far = 50;
+    moon.light.target.position.set(4, 0, -5);
+    moon.light.shadow.camera.near = 0.5;
+    moon.light.shadow.camera.far = 100;
+    moon.light.shadow.camera.left = -25;
+    moon.light.shadow.camera.right = 25;
+    moon.light.shadow.camera.top = 25;
+    moon.light.shadow.camera.bottom = -25;
+    moon.light.shadow.normalBias = 0.02;
+    moon.light.shadow.bias = -0.0005;
   }
   root.addChild(moon);
 
@@ -194,10 +229,12 @@ export function buildTestLevel(
   });
   root.addChild(gasStation);
 
-  // Static XZ collision world for player movement
-  const collision = new CollisionWorld();
-  // DEBUG: expose collision world on SceneTree for diagnostics
-  tree.collisionWorld = collision;
+  // Ground plane at y=0, matching the visual ground. A thin collider keeps the
+  // player standing on the visual floor instead of resting on its top surface
+  // 1 m above it.
+  const ground = new StaticBoxCollider("Ground", [80, 0.04, 80]);
+  ground.position.set(5.5, 0, -5);
+  root.addChild(ground);
 
   // ============================================================
   // COLLISION: Building structure (matching actual GLB bounds)
@@ -205,26 +242,26 @@ export function buildTestLevel(
 
   // Store building (6twelve) walls - spans x[-2.6, 11.0] z[-29.2, -13.6], floor at y≈0.12
   // North wall (back of store, solid) - at z ≈ -29.2
-  collision.addBox(4.2, -29.2, 13.6, 0.6, CollisionLayer.World);
+  addStaticBox(4.2, -29.2, 13.6, 0.6);
   // South wall (front of store) - z = -13.6.
   // GLB: Door_03 (front entrance, Frame_01) opening at south wall is x[5.677, 6.706].
   // Leave a gap for that opening only; keep wall solid elsewhere.
-  collision.addBox(1.539, -13.6, 8.277, 0.4, CollisionLayer.World); // left section: x[-2.6, 5.677]
-  collision.addBox(8.853, -13.6, 4.294, 0.4, CollisionLayer.World); // right section: x[6.706, 11.0]
+  addStaticBox(1.539, -13.6, 8.277, 0.4); // left section: x[-2.6, 5.677]
+  addStaticBox(8.853, -13.6, 4.294, 0.4); // right section: x[6.706, 11.0]
   // West wall (left side) - x = -2.6, z from -29.2 to -13.6
-  collision.addBox(-2.6, -21.4, 0.6, 15.6, CollisionLayer.World);
+  addStaticBox(-2.6, -21.4, 0.6, 15.6);
   // East wall (right side) - x = 11.0, z from -29.2 to -13.6
-  collision.addBox(11.0, -21.4, 0.6, 15.6, CollisionLayer.World);
+  addStaticBox(11.0, -21.4, 0.6, 15.6);
 
   // Canopy pillars (from asset: at (-0.97, -1.01) and (13.05, 3.87), plus two more at canopy corners)
-  collision.addBox(-1.0, -1.0, 1.0, 1.0, CollisionLayer.World);
-  collision.addBox(13.0, 3.9, 1.0, 1.0, CollisionLayer.World);
-  collision.addBox(-5.0, -4.5, 1.0, 1.0, CollisionLayer.World);
-  collision.addBox(16.5, 12.2, 1.0, 1.0, CollisionLayer.World);
+  addStaticBox(-1.0, -1.0, 1.0, 1.0);
+  addStaticBox(13.0, 3.9, 1.0, 1.0);
+  addStaticBox(-5.0, -4.5, 1.0, 1.0);
+  addStaticBox(16.5, 12.2, 1.0, 1.0);
 
   // Pump island collision (around the four pumps)
-  collision.addBox(-1.2, 3.9, 2.5, 6.0, CollisionLayer.World);  // left island
-  collision.addBox(12.8, 3.9, 2.5, 6.0, CollisionLayer.World);  // right island
+  addStaticBox(-1.2, 3.9, 2.5, 6.0);  // left island
+  addStaticBox(12.8, 3.9, 2.5, 6.0);  // right island
 
   // Store interior collision - ONLY physical obstacles, not walkways
   // Desk (back counter, GLB Desk_Metal_0): x[6.424,7.806] z[-25.531,-24.772] is handled
@@ -233,75 +270,70 @@ export function buildTestLevel(
   // Large management/cashier counter (GLB Management_Plaster_0/Marble_0):
   // world bounds x[7.582,8.495] z[-18.815,-14.400] (size 0.913 x 4.415).
   // This is a solid physical counter body on the east side of the store interior.
-  collision.addBox(8.039, -16.607, 0.913, 4.415, CollisionLayer.World);
+  addStaticBox(8.039, -16.607, 0.913, 4.415);
 
   // Individual shelf collision boxes (each shelf unit ~2.4m wide x 0.63m deep)
   // Row 1 (left): x≈1.54, z centers at -14.68, -17.85, -17.44, -21.06, -20.66, -24.29
-  collision.addBox(1.54, -14.68, 2.4, 0.63, CollisionLayer.World);
-  collision.addBox(1.54, -17.65, 2.4, 0.63, CollisionLayer.World); // avg of -17.85/-17.44
-  collision.addBox(1.54, -20.86, 2.4, 0.63, CollisionLayer.World); // avg of -21.06/-20.66
-  collision.addBox(1.54, -24.29, 2.4, 0.63, CollisionLayer.World);
+  addStaticBox(1.54, -14.68, 2.4, 0.63);
+  addStaticBox(1.54, -17.65, 2.4, 0.63); // avg of -17.85/-17.44
+  addStaticBox(1.54, -20.86, 2.4, 0.63); // avg of -21.06/-20.66
+  addStaticBox(1.54, -24.29, 2.4, 0.63);
 
   // Row 2 (right): x≈4.05, z centers at -14.68, -17.85, -17.44, -21.06, -20.66, -24.29
-  collision.addBox(4.05, -14.68, 2.4, 0.63, CollisionLayer.World);
-  collision.addBox(4.05, -17.65, 2.4, 0.63, CollisionLayer.World);
-  collision.addBox(4.05, -20.86, 2.4, 0.63, CollisionLayer.World);
-  collision.addBox(4.05, -24.29, 2.4, 0.63, CollisionLayer.World);
+  addStaticBox(4.05, -14.68, 2.4, 0.63);
+  addStaticBox(4.05, -17.65, 2.4, 0.63);
+  addStaticBox(4.05, -20.86, 2.4, 0.63);
+  addStaticBox(4.05, -24.29, 2.4, 0.63);
 
   // Additional shelf units on left row at x≈1.65
-  collision.addBox(1.65, -17.85, 2.4, 0.63, CollisionLayer.World);
-  collision.addBox(1.65, -17.44, 2.4, 0.63, CollisionLayer.World);
-  collision.addBox(1.65, -21.06, 2.4, 0.63, CollisionLayer.World);
-  collision.addBox(1.65, -20.66, 2.4, 0.63, CollisionLayer.World);
-  collision.addBox(1.65, -24.29, 2.4, 0.63, CollisionLayer.World);
+  addStaticBox(1.65, -17.85, 2.4, 0.63);
+  addStaticBox(1.65, -17.44, 2.4, 0.63);
+  addStaticBox(1.65, -21.06, 2.4, 0.63);
+  addStaticBox(1.65, -20.66, 2.4, 0.63);
+  addStaticBox(1.65, -24.29, 2.4, 0.63);
 
   // Perimeter bounds (keep player in playable area) - generous but not infinite
-  collision.addBox(5.5, -35, 40, 2.0, CollisionLayer.World);   // North boundary
-  collision.addBox(5.5, 25, 40, 2.0, CollisionLayer.World);    // South boundary
-  collision.addBox(-25, -5, 2.0, 40, CollisionLayer.World);    // West boundary
-  collision.addBox(35, -5, 2.0, 40, CollisionLayer.World);     // East boundary
+  addStaticBox(5.5, -35, 40, 2.0);   // North boundary
+  addStaticBox(5.5, 25, 40, 2.0);    // South boundary
+  addStaticBox(-25, -5, 2.0, 40);    // West boundary
+  addStaticBox(35, -5, 2.0, 40);     // East boundary
 
   // ============================================================
   // INPUT & CHARACTER
   // ============================================================
 
-  const inputMapper = new InputMapper();
   const inputBuffer = new InputBuffer();
-  tree.registerInputBuffer(inputBuffer);
+  world.registerInputBuffer(inputBuffer);
 
-  // Player spawns near the store entrance, facing the main door
-  const character = new Character("Player", {
-    speed: 5,
-    sprintMultiplier: 1.6,
-    color: 0x4cc9f0,
-    radius: PLAYER_RADIUS,
-  });
-  character.collision = collision;
-  character.inputMapper = inputMapper;
-  character.inputBuffer = inputBuffer;
-  character.position.set(8.5, 0, -22); // Between side door and main door, facing store
-  root.addChild(character);
-
-  const camera = new CameraNode("FollowCamera", { fov: 60, near: 0.1, far: 200 });
-  character.headingSource = () => camera.heading;
-  camera.addChild(
-    new FollowTarget("FollowTarget", character, {
-      offset: new THREE.Vector3(0, EYE_HEIGHT, 0),
-      snap: true,
-      lookAtTarget: null,
-    }),
-  );
+  const camera = new CameraNode("FollowCamera", { fov: 60, near: 0.1, far: 200, initialYaw: Math.PI });
   root.addChild(camera);
   camera.makeCurrent();
+
+  // Player spawns near the store entrance, facing the main door
+  const character = new CharacterController("Player", {
+    input: world.input,
+    headingSource: () => camera.heading,
+    camera: camera,
+    eyeHeight: EYE_HEIGHT,
+    moveSpeed: 5,
+    sprintMultiplier: 1.6,
+    radius: PLAYER_RADIUS,
+  });
+  character.position.set(8.5, 0, -22); // Between side door and main door, facing store
+  root.addChild(character);
 
   // ============================================================
   // INTERACTION SYSTEM
   // ============================================================
 
-  const interactionSystem = new InteractionSystem(onTargetChange, { maxRange: 3 });
-  interactionSystem.setCollisionWorld(collision);
+  const interactionSystem = new InteractionSystem(onTargetChange, {
+    maxRange: 3,
+    // The camera sits inside the player capsule; exclude it so interaction
+    // raycasts reach doors, pumps, shelves and other interactables.
+    excludedCollider: character.rapierCollider,
+  });
   root.addChild(interactionSystem);
-  character.interactionSystem = interactionSystem;
+  root.addChild(new PlayerInputBridge(world.input, inputBuffer, interactionSystem, () => world.time.elapsed));
 
   // ============================================================
   // DOORS (using real asset door positions)
@@ -312,7 +344,6 @@ export function buildTestLevel(
   // Door frame (Frame_02_Metal_01_0 at node 63): x[7.90, 8.91], z[-24.63, -24.52], y[0.12, 2.67]
   const mainDoor = new DoorNode("MainDoor", {
     description: "Open the station door",
-    collision: collision,
     halfWidth: 0.465,  // visual door width 0.93m -> halfWidth 0.465
     halfDepth: 0.025,  // visual door depth 0.05m -> halfDepth 0.025
     color: 0x8b4513,
@@ -331,9 +362,9 @@ export function buildTestLevel(
   // Right jamb: x[8.87, 8.91] (right edge of frame)
   // Doorway opening: x[7.94, 8.87] (door width 0.93m)
   // Left jamb collision
-  collision.addBox(7.92, -24.575, 0.04, 0.11, CollisionLayer.World);
+  addStaticBox(7.92, -24.575, 0.04, 0.11);
   // Right jamb collision
-  collision.addBox(8.89, -24.575, 0.04, 0.11, CollisionLayer.World);
+  addStaticBox(8.89, -24.575, 0.04, 0.11);
   // Note: frame jamb collisions on World layer (always solid), not toggled with door
 
   // Front entrance door (GLB Door_03 / Frame_01) on the store south/front wall.
@@ -343,19 +374,19 @@ export function buildTestLevel(
   // DoorNode visual is a simple box; keep it aligned to the GLB door leaf bounds.
   const sideDoor = new DoorNode("SideDoor", {
     description: "Open the front entrance door",
-    collision: collision,
     halfWidth: 0.471, // 0.942m leaf width
     halfDepth: 0.081, // 0.162m leaf depth
     color: 0x8b4513,
+    startsOpen: true,
   });
   sideDoor.position.set(6.187, 0, -14.249);
   root.addChild(sideDoor);
 
   // Front entrance frame jamb collisions only (keep opening passable).
   // Left jamb covers frame edge x[5.677, 5.716].
-  collision.addBox(5.697, -14.305, 0.039, 0.152, CollisionLayer.World);
+  addStaticBox(5.697, -14.305, 0.039, 0.152);
   // Right jamb covers frame edge x[6.658, 6.706].
-  collision.addBox(6.682, -14.305, 0.048, 0.152, CollisionLayer.World);
+  addStaticBox(6.682, -14.305, 0.048, 0.152);
   // Note: frame jamb collisions on World layer (always solid), not toggled with door
 
   // ============================================================
@@ -404,8 +435,8 @@ export function buildTestLevel(
   });
   pump1.position.set(-1.18, 0, 1.21);
   root.addChild(pump1);
-  const pump1Handle = collision.addBox(-1.18, 1.21, 1.2, 1.2);
-  pump1.registerCollisionHandle(pump1Handle);
+  const pump1Handle = addStaticBox(-1.18, 1.21, 1.2, 1.2);
+  pump1.registerCollisionHandle(pump1Handle.colliderHandle ?? -1);
 
   const driver1 = MeshNode.capsule(DRIVER_CAPSULE_RADIUS, DRIVER_CAPSULE_HEIGHT, 4, 12, 0x444444, {
     castShadow: true,
@@ -414,7 +445,7 @@ export function buildTestLevel(
   driver1.position.set(-1.18, DRIVER_CAPSULE_HEIGHT / 2, 2.7);
   driver1.name = "Driver1";
   root.addChild(driver1);
-  collision.addBox(-1.18, 2.7, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2, CollisionLayer.World);
+  addStaticBox(-1.18, 2.7, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2);
 
   // Pump 2: left island, back (-1.18, 6.64)
   const pump2 = new FuelPumpNode("Pump2", {
@@ -426,8 +457,8 @@ export function buildTestLevel(
   });
   pump2.position.set(-1.18, 0, 6.64);
   root.addChild(pump2);
-  const pump2Handle = collision.addBox(-1.18, 6.64, 1.2, 1.2);
-  pump2.registerCollisionHandle(pump2Handle);
+  const pump2Handle = addStaticBox(-1.18, 6.64, 1.2, 1.2);
+  pump2.registerCollisionHandle(pump2Handle.colliderHandle ?? -1);
 
   const driver2 = MeshNode.capsule(DRIVER_CAPSULE_RADIUS, DRIVER_CAPSULE_HEIGHT, 4, 12, 0x444444, {
     castShadow: true,
@@ -436,7 +467,7 @@ export function buildTestLevel(
   driver2.position.set(-1.18, DRIVER_CAPSULE_HEIGHT / 2, 8.1);
   driver2.name = "Driver2";
   root.addChild(driver2);
-  collision.addBox(-1.18, 8.1, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2, CollisionLayer.World);
+  addStaticBox(-1.18, 8.1, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2);
 
   // Pump 3: right island, front (12.84, 1.21)
   const pump3 = new FuelPumpNode("Pump3", {
@@ -448,8 +479,8 @@ export function buildTestLevel(
   });
   pump3.position.set(12.84, 0, 1.21);
   root.addChild(pump3);
-  const pump3Handle = collision.addBox(12.84, 1.21, 1.2, 1.2);
-  pump3.registerCollisionHandle(pump3Handle);
+  const pump3Handle = addStaticBox(12.84, 1.21, 1.2, 1.2);
+  pump3.registerCollisionHandle(pump3Handle.colliderHandle ?? -1);
 
   const driver3 = MeshNode.capsule(DRIVER_CAPSULE_RADIUS, DRIVER_CAPSULE_HEIGHT, 4, 12, 0x444444, {
     castShadow: true,
@@ -458,7 +489,7 @@ export function buildTestLevel(
   driver3.position.set(12.84, DRIVER_CAPSULE_HEIGHT / 2, 2.7);
   driver3.name = "Driver3";
   root.addChild(driver3);
-  collision.addBox(12.84, 2.7, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2, CollisionLayer.World);
+  addStaticBox(12.84, 2.7, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2);
 
   // Pump 4: right island, back (12.84, 6.64)
   const pump4 = new FuelPumpNode("Pump4", {
@@ -470,8 +501,8 @@ export function buildTestLevel(
   });
   pump4.position.set(12.84, 0, 6.64);
   root.addChild(pump4);
-  const pump4Handle = collision.addBox(12.84, 6.64, 1.2, 1.2);
-  pump4.registerCollisionHandle(pump4Handle);
+  const pump4Handle = addStaticBox(12.84, 6.64, 1.2, 1.2);
+  pump4.registerCollisionHandle(pump4Handle.colliderHandle ?? -1);
 
   const driver4 = MeshNode.capsule(DRIVER_CAPSULE_RADIUS, DRIVER_CAPSULE_HEIGHT, 4, 12, 0x444444, {
     castShadow: true,
@@ -480,7 +511,7 @@ export function buildTestLevel(
   driver4.position.set(12.84, DRIVER_CAPSULE_HEIGHT / 2, 8.1);
   driver4.name = "Driver4";
   root.addChild(driver4);
-  collision.addBox(12.84, 8.1, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2, CollisionLayer.World);
+  addStaticBox(12.84, 8.1, DRIVER_CAPSULE_RADIUS * 2, DRIVER_CAPSULE_RADIUS * 2);
 
   // ============================================================
   // SHELVES (inside store, matching asset shelf positions)
@@ -509,8 +540,8 @@ export function buildTestLevel(
     shelf.position.set(pos.x, 0, pos.z);
     root.addChild(shelf);
     // Collision handle for interaction (small box at shelf front)
-    const handle = collision.addBox(pos.x, pos.z, 2.4, 0.63);
-    shelf.registerCollisionHandle(handle);
+    const handle = addStaticBox(pos.x, pos.z, 2.4, 0.63);
+    shelf.registerCollisionHandle(handle.colliderHandle ?? -1);
   });
 
   // Row 1 additional (x≈1.65): 5 more units
@@ -533,8 +564,8 @@ export function buildTestLevel(
     });
     shelf.position.set(pos.x, 0, pos.z);
     root.addChild(shelf);
-    const handle = collision.addBox(pos.x, pos.z, 2.4, 0.63);
-    shelf.registerCollisionHandle(handle);
+    const handle = addStaticBox(pos.x, pos.z, 2.4, 0.63);
+    shelf.registerCollisionHandle(handle.colliderHandle ?? -1);
   });
 
   // Row 2 (right side, x≈4.05): 6 shelf units
@@ -558,8 +589,8 @@ export function buildTestLevel(
     });
     shelf.position.set(pos.x, 0, pos.z);
     root.addChild(shelf);
-    const handle = collision.addBox(pos.x, pos.z, 2.4, 0.63);
-    shelf.registerCollisionHandle(handle);
+    const handle = addStaticBox(pos.x, pos.z, 2.4, 0.63);
+    shelf.registerCollisionHandle(handle.colliderHandle ?? -1);
   });
 
   // Counter shelf (near desk at z≈-25) - match visual desk bounds
@@ -576,9 +607,12 @@ export function buildTestLevel(
   // Visual desk center: (7.11, 0.77, -25.15), spans x[6.42, 7.81] (width 1.39), z[-25.53, -24.77] (depth 0.76)
   counterShelf.position.set(7.11, 0, -25.15);
   root.addChild(counterShelf);
-  const counterHandle = collision.addBox(7.11, -25.15, 1.39, 0.76);
-  counterShelf.registerCollisionHandle(counterHandle);
+  const counterHandle = addStaticBox(7.11, -25.15, 1.39, 0.76);
+  counterShelf.registerCollisionHandle(counterHandle.colliderHandle ?? -1);
 
-  // Wire objective manager into character for interaction delegation
-  character.interactionSystem = interactionSystem;
+
+
+  // Monster Showcase - spawn monster with automatic animation sequence
+  const monsterShowcase = new MonsterShowcase("MonsterShowcase");
+  root.addChild(monsterShowcase);
 }

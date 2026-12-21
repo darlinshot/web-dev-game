@@ -1,94 +1,90 @@
-import * as THREE from "three";
-import { Node } from "../core/Node";
+import * as THREE from "three"
+import { Node } from "../core/Node.ts"
+import { World } from "../core/World.ts"
 
 export interface SkyboxColorOptions {
-  kind: "color";
-  color: THREE.ColorRepresentation;
+  kind: "color"
+  color: THREE.ColorRepresentation
 }
 
 export interface SkyboxGradientOptions {
-  kind: "gradient";
-  top: THREE.ColorRepresentation;
-  bottom: THREE.ColorRepresentation;
-  /** Texture height in pixels; higher is smoother. Default 256. */
-  size?: number;
+  kind: "gradient"
+  top: THREE.ColorRepresentation
+  bottom: THREE.ColorRepresentation
+  size?: number
 }
 
 export interface SkyboxCubeOptions {
-  kind: "cubemap";
-  texture: THREE.CubeTexture;
+  kind: "cubemap"
+  texture: THREE.CubeTexture
 }
 
-export type SkyboxOptions =
-  | SkyboxColorOptions
-  | SkyboxGradientOptions
-  | SkyboxCubeOptions;
+export type SkyboxOptions = SkyboxColorOptions | SkyboxGradientOptions | SkyboxCubeOptions
 
-/**
- * Non-spatial scene background controller.
- *
- * Extends Node (not Node3D) because a skybox is a scene-level concern, not
- * a transform in the world. It restores the previous background on exit and
- * disposes textures it created.
- */
+/** Scene-level background controller. */
 export class Skybox extends Node {
-  private readonly options: SkyboxOptions;
-  private ownedTexture: THREE.Texture | null = null;
-  private previousBackground: THREE.Color | THREE.Texture | null = null;
+  private readonly options: SkyboxOptions
+  private ownedTexture: THREE.Texture | null = null
+  private previousBackground: THREE.Color | THREE.Texture | null = null
+  private world: World | null = null
 
   constructor(name: string = "Skybox", options: SkyboxOptions) {
-    super(name);
-    this.options = options;
+    super(name)
+    this.options = options
   }
 
-  protected override onEnter(): void {
-    if (!this.tree) return;
-    this.previousBackground = this.tree.scene.background;
+  protected override onParentChanged(_oldParent: Node | null, newParent: Node | null): void {
+    void newParent
+    const world = this.findWorld()
+    if (world === this.world) return
+    if (this.world) this.world.scene.background = this.previousBackground
+    this.world = world
+    if (!world) return
 
+    this.previousBackground = world.scene.background
     if (this.options.kind === "color") {
-      this.tree.scene.background = new THREE.Color(this.options.color);
-      return;
+      world.scene.background = new THREE.Color(this.options.color)
+      return
     }
-
     if (this.options.kind === "gradient") {
-      this.ownedTexture = this._createGradientTexture(
+      this.ownedTexture = this.createGradientTexture(
         this.options.top,
         this.options.bottom,
         this.options.size ?? 256,
-      );
-      this.tree.scene.background = this.ownedTexture;
-      return;
+      )
+      world.scene.background = this.ownedTexture
+      return
     }
-
-    // Cubemap: caller owns the texture.
-    this.tree.scene.background = this.options.texture;
+    world.scene.background = this.options.texture
   }
 
-  protected override onExit(): void {
-    if (this.tree) {
-      this.tree.scene.background = this.previousBackground;
+  protected override onDestroy(): void {
+    if (this.world) this.world.scene.background = this.previousBackground
+    this.disposeOwnedTexture()
+    this.previousBackground = null
+    this.world = null
+    super.onDestroy()
+  }
+
+  private findWorld(): World | null {
+    let current = this.parent
+    while (current) {
+      if (current instanceof World) return current
+      current = current.parent
     }
-    this._disposeOwnedTexture();
-    this.previousBackground = null;
+    return null
   }
 
-  protected override onDispose(): void {
-    this._disposeOwnedTexture();
-  }
-
-  private _createGradientTexture(
+  private createGradientTexture(
     top: THREE.ColorRepresentation,
     bottom: THREE.ColorRepresentation,
     size: number,
   ): THREE.CanvasTexture {
-    // A small canvas texture avoids adding a shader/material dependency for a
-    // simple vertical gradient background.
-    const canvas = document.createElement("canvas");
-    canvas.width = 1;
-    canvas.height = size;
-    const ctx = canvas.getContext("2d");
+    const canvas = document.createElement("canvas")
+    canvas.width = 1
+    canvas.height = size
+    const ctx = canvas.getContext("2d")
     if (!ctx) {
-      // Fallback: solid top color if canvas context is unavailable.
       const fallback = new THREE.DataTexture(
         new Uint8Array([
           ...new THREE.Color(top).multiplyScalar(255).toArray().map((v) => Math.round(v)),
@@ -96,28 +92,24 @@ export class Skybox extends Node {
         ]),
         1,
         1,
-      );
-      fallback.needsUpdate = true;
-      return fallback as unknown as THREE.CanvasTexture;
+      )
+      fallback.needsUpdate = true
+      return fallback as unknown as THREE.CanvasTexture
     }
-
-    const gradient = ctx.createLinearGradient(0, 0, 0, size);
-    gradient.addColorStop(0, new THREE.Color(top).getStyle());
-    gradient.addColorStop(1, new THREE.Color(bottom).getStyle());
-    ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 1, size);
-
-    const texture = new THREE.CanvasTexture(canvas);
-    texture.magFilter = THREE.LinearFilter;
-    texture.minFilter = THREE.LinearFilter;
-    texture.needsUpdate = true;
-    return texture;
+    const gradient = ctx.createLinearGradient(0, 0, 0, size)
+    gradient.addColorStop(0, new THREE.Color(top).getStyle())
+    gradient.addColorStop(1, new THREE.Color(bottom).getStyle())
+    ctx.fillStyle = gradient
+    ctx.fillRect(0, 0, 1, size)
+    const texture = new THREE.CanvasTexture(canvas)
+    texture.magFilter = THREE.LinearFilter
+    texture.minFilter = THREE.LinearFilter
+    texture.needsUpdate = true
+    return texture
   }
 
-  private _disposeOwnedTexture(): void {
-    if (this.ownedTexture) {
-      this.ownedTexture.dispose();
-      this.ownedTexture = null;
-    }
+  private disposeOwnedTexture(): void {
+    this.ownedTexture?.dispose()
+    this.ownedTexture = null
   }
 }

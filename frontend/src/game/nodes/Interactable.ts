@@ -1,82 +1,75 @@
-import { Node3D } from "../core/Node3D";
+import * as THREE from "three"
+import { Node3D } from "../core/Node3D.ts"
+import { World } from "../core/World.ts"
 
-/** Interface for objects that can be interacted with. */
 export interface Interactable {
-  /** Returns whether interaction is currently possible. */
-  canInteract(): boolean;
-  /** Perform the interaction. */
-  interact(): void;
-  /** Get a description string for UI hints, or null. */
-  getDescription(): string | null;
-  /** Get the collision handle(s) owned by this interactable, if any. */
-  getCollisionHandles(): readonly number[];
+  canInteract(): boolean
+  interact(): void
+  getDescription(): string | null
+  getCollisionHandles(): readonly number[]
 }
 
-/** Options for creating an InteractableNode. */
 export interface InteractableNodeOptions {
-  /** Description shown in UI when this is the current target. */
-  description: string;
+  description: string
 }
 
-/** A Node3D that implements the Interactable interface and registers itself in the "interactables" group. */
-export class InteractableNode extends Node3D implements Interactable {
-  readonly description: string;
-  private _canInteract: boolean;
-  private _collisionHandles: number[] = [];
+/** A Node3D that registers itself and its Rapier collider handles with the World. */
+export class InteractableNode extends Node3D<THREE.Group> implements Interactable {
+  readonly description: string
+  private _canInteract: boolean
+  private readonly _collisionHandles: number[] = []
+  /** World that owns this node's registrations, cached before destroy clears the parent. */
+  private registeredWorld: World | null = null
 
   constructor(name: string, options: InteractableNodeOptions) {
-    super(name);
-    this.description = options.description;
-    this._canInteract = true;
+    super(name, new THREE.Group())
+    this.description = options.description
+    this._canInteract = true
   }
 
-  /** Register a collision handle owned by this interactable. */
   registerCollisionHandle(handle: number): void {
-    if (!this._collisionHandles.includes(handle)) {
-      this._collisionHandles.push(handle);
-    }
+    if (handle < 0 || this._collisionHandles.includes(handle)) return
+    this._collisionHandles.push(handle)
+    const world = this.resolveWorld()
+    if (world instanceof World) world.registerColliderOwner(handle, this)
   }
 
-  /** Unregister a collision handle. */
   unregisterCollisionHandle(handle: number): void {
-    const index = this._collisionHandles.indexOf(handle);
-    if (index >= 0) {
-      this._collisionHandles.splice(index, 1);
+    const index = this._collisionHandles.indexOf(handle)
+    if (index >= 0) this._collisionHandles.splice(index, 1)
+    const world = this.resolveWorld()
+    if (world instanceof World) world.unregisterColliderOwner(handle)
+  }
+
+  getCollisionHandles(): readonly number[] { return this._collisionHandles }
+  ownsCollisionHandle(handle: number): boolean { return this._collisionHandles.includes(handle) }
+  interact(): void {}
+  canInteract(): boolean { return this._canInteract }
+  setCanInteract(value: boolean): void { this._canInteract = value }
+  getDescription(): string | null { return this.description ? this.description : null }
+
+  protected override onParentChanged(): void {
+    super.onParentChanged()
+    const world = this.resolveWorld()
+    if (!(world instanceof World)) return
+    world.registerGroup("interactables", this)
+    for (const handle of this._collisionHandles) world.registerColliderOwner(handle, this)
+  }
+
+  protected override onDestroy(): void {
+    // Node.destroy() clears _parent before onDestroy(), so use the cached world.
+    const world = this.registeredWorld
+    if (world instanceof World) {
+      world.unregisterGroup("interactables", this)
+      for (const handle of this._collisionHandles) world.unregisterColliderOwner(handle)
     }
+    this.registeredWorld = null
+    super.onDestroy()
   }
 
-  /** Get all collision handles owned by this interactable. */
-  getCollisionHandles(): readonly number[] {
-    return this._collisionHandles;
-  }
-
-  /** Check if this interactable owns a specific collision handle. */
-  ownsCollisionHandle(handle: number): boolean {
-    return this._collisionHandles.includes(handle);
-  }
-
-  /** Perform the interaction. Subclasses should override to define behavior. */
-  interact(): void {
-    // Default no-op; subclasses override.
-  }
-
-  /** Returns whether interaction is currently possible. */
-  canInteract(): boolean {
-    return this._canInteract;
-  }
-
-  /** Get a description string for UI hints. */
-  getDescription(): string | null {
-    return this.description ? this.description : null;
-  }
-
-  override onReady(): void {
-    super.onReady();
-    this.addToGroup("interactables");
-  }
-
-  override onExit(): void {
-    super.onExit();
-    this.removeFromGroup("interactables");
+  private resolveWorld(): World | null {
+    const world = this.firstValidParent(World)
+    if (world instanceof World) this.registeredWorld = world
+    return this.registeredWorld
   }
 }

@@ -1,6 +1,6 @@
 import * as THREE from "three";
-import { Node } from "./core/Node";
-import { Signal } from "./core/Signal";
+import { Node } from "./core/Node.ts";
+import { Signal } from "./core/Signal.ts";
 
 /**
  * Raycast-based interaction system.

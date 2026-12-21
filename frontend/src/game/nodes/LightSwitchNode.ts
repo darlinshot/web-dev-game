@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import type { InteractableNodeOptions } from "./Interactable";
-import { InteractableNode } from "./Interactable";
-import { LightNode } from "./LightNode";
-import { MeshNode } from "./MeshNode";
+import type { InteractableNodeOptions } from "./Interactable.ts";
+import { InteractableNode } from "./Interactable.ts";
+import { LightNode } from "./LightNode.ts";
+import { MeshNode } from "./MeshNode.ts";
 
 /** Options for LightSwitchNode. */
 export interface LightSwitchNodeOptions extends InteractableNodeOptions {

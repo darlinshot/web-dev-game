@@ -13,7 +13,7 @@
  * Does NOT buffer continuous state (isActive/sprint/movement) — only edge events.
  */
 
-import type { InputIntent } from "./PlayerInput";
+import type { InputIntent } from "./PlayerInput.ts";
 
 /** An action entry in the buffer. */
 export interface BufferedAction {

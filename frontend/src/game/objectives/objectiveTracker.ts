@@ -173,9 +173,9 @@ export function createNightOneTaskDefinitions(): readonly ObjectiveDefinition[] 
       detail: "Use pump 1 to fuel the waiting car.",
     },
     {
-      id: "night1-arrange-shelf-1",
+      id: "night1-arrange-shelf-l1",
       kind: "arrange",
-      targetId: "shelf-1",
+      targetId: "shelf-l1",
       requiredCount: 3,
       title: "Arrange the shelf",
       detail: "Arrange the items on shelf 1.",

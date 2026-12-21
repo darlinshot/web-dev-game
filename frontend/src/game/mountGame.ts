@@ -1,5 +1,5 @@
-import { createGameSession } from "./GameSession";
-import type { GameSession } from "./GameSession";
+import { createGameSession } from "./GameSession.ts";
+import type { GameSession } from "./GameSession.ts";
 
 /**
  * Mount the demo game into a DOM container and return a teardown function.
@@ -7,8 +7,8 @@ import type { GameSession } from "./GameSession";
  * Kept as a thin compatibility wrapper for non-React entry points. React code
  * should use `createGameSession` through `GameCanvas` instead.
  */
-export function mountGame(container: HTMLElement): () => void {
-  const session = createGameSession(container);
+export async function mountGame(container: HTMLElement): Promise<() => void> {
+  const session = await createGameSession(container);
   session.start();
 
   const globalWindow = window as unknown as { __gameSession?: GameSession };

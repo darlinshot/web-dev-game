@@ -1,13 +1,14 @@
 import * as THREE from "three";
-import { Node } from "../core/Node";
-import { InteractableNode } from "./Interactable";
-import type { CollisionWorld } from "../collision/CollisionWorld";
+import RAPIER from "@dimforge/rapier3d-compat";
+import { Node } from "../core/Node.ts";
+import { InteractableNode } from "./Interactable.ts";
+import { World } from "../core/World.ts";
 
 export interface InteractionSystemOptions {
   /** Maximum interaction distance in world units. Default: 3. */
   maxRange?: number;
-  /** Collision layer mask for interaction raycasting. Default: all layers. */
-  layerMask?: number;
+  /** Rapier collider to exclude from interaction raycasts (e.g. the player's own capsule, which the camera sits inside). */
+  excludedCollider?: RAPIER.Collider | null;
 }
 
 export interface InteractionProgress {
@@ -26,8 +27,7 @@ export class InteractionSystem extends Node {
   private _lastDescription: string | null = null;
 
   private readonly _maxRange: number;
-  private readonly _layerMask: number;
-  private readonly _collisionWorld: CollisionWorld | null = null;
+  private readonly _excludedCollider: RAPIER.Collider | null;
   private readonly _interactionProgress: InteractionProgress = {
     target: null,
     progress: 0,
@@ -44,15 +44,7 @@ export class InteractionSystem extends Node {
     super("InteractionSystem");
     this._onTargetChange = onTargetChange;
     this._maxRange = options.maxRange ?? 3;
-    this._layerMask = options.layerMask ?? 0xFFFFFFFF;
-  }
-
-  /**
-   * Set the CollisionWorld for raycasting-based interaction detection.
-   * Must be called before the system is used for reliable interaction detection.
-   */
-  setCollisionWorld(collisionWorld: CollisionWorld): void {
-    (this as unknown as { _collisionWorld: CollisionWorld | null })._collisionWorld = collisionWorld;
+    this._excludedCollider = options.excludedCollider ?? null;
   }
 
   /**
@@ -147,45 +139,42 @@ export class InteractionSystem extends Node {
     const camera = cameraNode.camera;
 
     // Update camera world position and direction
+    camera.updateWorldMatrix(true, false);
     camera.getWorldPosition(this._tmpOrigin);
     camera.getWorldDirection(this._tmpDirection);
 
-    // Use CollisionWorld raycast if available, otherwise fall back to Three.js scene
+    // Use Rapier raycast for interaction detection
     let newTarget: InteractableNode | null = null;
     let newDescription: string | null = null;
 
-    if (this._collisionWorld) {
-      // Use CollisionWorld raycast for reliable interaction detection
-      const raycastResult = this._collisionWorld.raycast(
-        { x: this._tmpOrigin.x, z: this._tmpOrigin.z },
-        { x: this._tmpDirection.x, z: this._tmpDirection.z },
-        this._maxRange,
-        this._layerMask,
+    const world = this.tree;
+    if (world instanceof World && world.physics) {
+      const ray = new RAPIER.Ray(
+        { x: this._tmpOrigin.x, y: this._tmpOrigin.y, z: this._tmpOrigin.z },
+        { x: this._tmpDirection.x, y: this._tmpDirection.y, z: this._tmpDirection.z },
       );
-
-      if (raycastResult.hit && raycastResult.handle !== null) {
-        // Find the InteractableNode that owns the hit collision handle
-        const interactables = this.tree?.getGroup("interactables") || [];
-        for (const node of interactables) {
-          if (node instanceof InteractableNode && node.canInteract()) {
-            // Check if this interactable owns the hit collision handle
-            if (node.ownsCollisionHandle(raycastResult.handle)) {
-              newTarget = node;
-              newDescription = node.getDescription();
-              break;
-            }
-          }
+      // Exclude the player's own collider: the camera (ray origin) sits inside
+      // the player capsule, so without this the raycast immediately returns a
+      // toi=0 hit on the capsule and never reaches any interactable.
+      const hit = world.physics.world.castRay(
+        ray,
+        this._maxRange,
+        true,
+        undefined,
+        undefined,
+        this._excludedCollider ?? undefined,
+        undefined,
+      );
+      if (hit) {
+        const owner = world.getColliderOwner(hit.collider.handle);
+        const ancestor = owner instanceof Node ? this._findInteractableAncestor(owner) : null;
+        if (ancestor?.canInteract()) {
+          newTarget = ancestor;
+          newDescription = ancestor.getDescription();
         }
       }
     } else {
-      // Fallback to Three.js scene graph raycasting
-      const cameraNode = this.tree?.activeCamera;
-      if (!cameraNode) {
-        this._resetTarget();
-        return;
-      }
-
-      const camera = cameraNode.camera;
+      // No physics world available; fall back to Three.js scene graph raycasting
       const direction = new THREE.Vector3();
       camera.getWorldDirection(direction);
 
@@ -196,7 +185,7 @@ export class InteractionSystem extends Node {
         this._maxRange,
       );
 
-      const intersects = raycaster.intersectObjects(this.tree?.scene.children || [], true);
+      const intersects = raycaster.intersectObjects(world?.scene?.children || [], true);
       intersects.sort((a, b) => a.distance - b.distance);
 
       for (const intersect of intersects) {

@@ -1,9 +1,9 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import { DRACOLoader } from "three/examples/jsm/loaders/DRACOLoader.js";
-import type { SceneTree } from "../core/SceneTree";
+import type { ResourceTracker } from "../core/ResourceTracker.ts";
 import type { GLTF } from "three/examples/jsm/loaders/GLTFLoader.js";
-import { ResourceTrackerHelpers } from "../core/ResourceTracker";
+import { ResourceTrackerHelpers } from "../core/ResourceTracker.ts";
 
 /** Internal interface for GLTF loader (allows mocking in tests). */
 interface GLTFLoaderInterface {
@@ -46,6 +46,42 @@ function materialTextures(material: THREE.Material): THREE.Texture[] {
   return textures;
 }
 
+/**
+ * Dispose a GLTF that nobody ended up owning (cancelled/disposed/failed flow).
+ * Exported so async consumers can release a result that resolves after they
+ * have already been destroyed.
+ */
+export function disposeGLTFResources(gltf: GLTF, tracker: ResourceTracker | null = null): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  gltf.scene.traverse((object: THREE.Object3D) => {
+    if (object instanceof THREE.Mesh) {
+      if (object.geometry) geometries.add(object.geometry);
+      if (object.material) {
+        const meshMaterials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of meshMaterials) {
+          materials.add(material);
+          for (const texture of materialTextures(material)) textures.add(texture);
+        }
+      }
+    }
+  });
+
+  for (const geometry of geometries) {
+    if (tracker) ResourceTrackerHelpers.untrackGeometry(tracker, geometry);
+    geometry.dispose();
+  }
+  for (const texture of textures) {
+    if (tracker) ResourceTrackerHelpers.untrackTexture(tracker, texture);
+    texture.dispose();
+  }
+  for (const material of materials) {
+    if (tracker) ResourceTrackerHelpers.untrackMaterial(tracker, material);
+    material.dispose();
+  }
+}
+
 /** One in-flight load. Several entries may share a URL (concurrent loads). */
 interface PendingLoad {
   controller: AbortController;
@@ -73,7 +109,7 @@ export interface AssetLoadOptions {
 export class AssetLoader {
   private readonly loader: GLTFLoaderInterface;
   private readonly dracoLoader: DRACOLoader | null = null;
-  private readonly _resourceTracker: SceneTree["resourceTracker"] | null = null;
+  private readonly _resourceTracker: ResourceTracker | null = null;
   private readonly baseUrl: string;
   private readonly computeBounds: boolean;
 
@@ -81,12 +117,12 @@ export class AssetLoader {
   private _pendingLoads = new Map<string, Set<PendingLoad>>();
 
   /** The ResourceTracker this loader reports allocations to (may be null). */
-  get resourceTracker(): SceneTree["resourceTracker"] | null {
+  get resourceTracker(): ResourceTracker | null {
     return this._resourceTracker;
   }
 
   constructor(
-    resourceTracker: SceneTree["resourceTracker"] | null = null,
+    resourceTracker: ResourceTracker | null = null,
     options: AssetLoadOptions & { _loader?: GLTFLoaderInterface } = {},
   ) {
     this._resourceTracker = resourceTracker;
@@ -369,44 +405,9 @@ export class AssetLoader {
     });
   }
 
-  /**
-   * Dispose all resources from a loaded GLTF exactly once each (geometry,
-   * materials, and their textures), untracking them first when present.
-   * Used for loads nobody ended up owning (cancelled/disposed/failed batch).
-   */
+  /** Dispose a load that was cancelled, rejected by disposal, or left unowned. */
   private _disposeGLTF(gltf: GLTF): void {
-    const geometries = new Set<THREE.BufferGeometry>();
-    const materials = new Set<THREE.Material>();
-    const textures = new Set<THREE.Texture>();
-    gltf.scene.traverse((object: THREE.Object3D) => {
-      if (object instanceof THREE.Mesh) {
-        if (object.geometry) geometries.add(object.geometry);
-        if (object.material) {
-          const meshMaterials = Array.isArray(object.material) ? object.material : [object.material];
-          for (const material of meshMaterials) {
-            materials.add(material);
-            for (const texture of materialTextures(material)) textures.add(texture);
-          }
-        }
-      }
-    });
-
-    const tracker = this._resourceTracker;
-    for (const geometry of geometries) {
-      if (tracker) ResourceTrackerHelpers.untrackGeometry(tracker, geometry);
-      geometry.dispose();
-    }
-    for (const texture of textures) {
-      if (tracker) ResourceTrackerHelpers.untrackTexture(tracker, texture);
-      texture.dispose();
-    }
-    for (const material of materials) {
-      if (tracker) ResourceTrackerHelpers.untrackMaterial(tracker, material);
-      material.dispose();
-    }
-
-    // Note: GLTFLoader caches parsed data internally; we don't clear that cache
-    // as it may be shared across loads. The scene graph disposal is sufficient.
+    disposeGLTFResources(gltf, this._resourceTracker);
   }
 }
 
@@ -414,6 +415,6 @@ export class AssetLoader {
  * Create an AssetLoader configured for the current SceneTree.
  * Convenience factory for level code.
  */
-export function createAssetLoader(tree: SceneTree, options: AssetLoadOptions = {}): AssetLoader {
-  return new AssetLoader(tree.resourceTracker, options);
+export function createAssetLoader(resourceTracker: ResourceTracker | null = null, options: AssetLoadOptions = {}): AssetLoader {
+  return new AssetLoader(resourceTracker, options);
 }
