@@ -129,7 +129,7 @@ export class MeshPart extends BasePart {
       if (!position) return
 
       relative.copy(inverse).multiply(object.matrixWorld)
-      const base = points.length / 3
+      const base = points.length// / 3
 
       for (let index = 0; index < position.count; index += 1) {
         vertex.fromBufferAttribute(position, index)

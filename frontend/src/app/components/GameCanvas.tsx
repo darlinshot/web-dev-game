@@ -3,17 +3,23 @@ import { useEffect, useRef } from "react"
 // World must be the first engine module evaluated: Physics -> BasePart -> Node3D
 // -> World is a cycle, and starting from Node3D hits a temporal dead zone.
 import { World } from "@/game/core/World"
-import { Node3D } from "@/game/core/Node3D"
+import { NormalId } from "@/game/core/NormalId"
 import type { Connection } from "@/game/core/Signal"
 import { init } from "@/game/core/Physics"
 import { BoxPart } from "@/game/nodes/BoxPart"
 import { CharacterController } from "@/game/nodes/CharacterController"
 import { CylinderPart } from "@/game/nodes/CylinderPart"
+import { MeshPart } from "@/game/nodes/MeshPart"
 import { PerspectiveCamera } from "@/game/nodes/PerspectiveCamera"
-import { ColorEnvironment } from 'three/addons/environments/ColorEnvironment.js';
+import { PointLight } from "@/game/nodes/PointLight"
+import { SurfaceLight } from "@/game/nodes/SurfaceLight"
+import meshUrl from "@/../../assets/meshes/scene.glb?url"
+import skyUrl from "@/../../assets/textures/night_sky2.hdr?url"
+import { DirectionalLight } from "@/game/nodes"
+import { HDRLoader } from "three/examples/jsm/Addons.js"
 
 const MOUSE_SENSITIVITY = 0.002
-const EYE_HEIGHT = 1.6
+const EYE_HEIGHT = 1.8
 
 let physicsReady: Promise<void> | null = null
 
@@ -68,20 +74,42 @@ function createPlayground(container: HTMLDivElement): () => void {
   try {
     const sceneWorld = new World("Game", container)
     world = sceneWorld
-    const pmremGenerator = new THREE.PMREMGenerator(world.renderer);
-    const colorEnv = new ColorEnvironment(0x4488ff); // Your desired tint
-    const envMap = pmremGenerator.fromScene(colorEnv).texture;
+
+    // Load sky texture as background (skybox/panorama)
+    /*
+    const loader = new THREE.TextureLoader()
+    loader.load(skyUrl, (texture) => {
+      texture.colorSpace = THREE.SRGBColorSpace
+      texture.mapping = THREE.EquirectangularReflectionMapping
+      sceneWorld.scene.background = texture
+    })
+      */
     
-    world.scene.environment = envMap;
-    world.scene.environmentIntensity = 0.8; // Optional: adjust brightness [0.6.2]
+    // Horror night: dark fallback with tight fog that swallows the distance
+    sceneWorld.scene.fog = new THREE.Fog(0x050607, 8, 34)
 
-    // Clean up temporary objects when done
-    colorEnv.dispose();
-    pmremGenerator.dispose();
+    const renderer = sceneWorld.renderer
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))   // missing this = blurry on HiDPI screens
+    renderer.setSize(container.clientWidth, container.clientHeight)
+    renderer.toneMapping = THREE.ACESFilmicToneMapping             // or Three.AgXToneMapping
+    renderer.toneMappingExposure = 1
+    renderer.shadowMap.enabled = true
+    renderer.shadowMap.type = THREE.PCFShadowMap
 
-    sceneWorld.scene.background = new THREE.Color(0x89cde6)
-    sceneWorld.scene.background.set('#97d2e8');
-    sceneWorld.scene.fog = new THREE.Fog(0x89cde6, 60, 90)
+    const scene = sceneWorld.scene
+    void (async () => {
+      try {
+        const hdr = await new HDRLoader().loadAsync(skyUrl)
+        hdr.mapping = THREE.EquirectangularReflectionMapping
+        scene.environment = hdr             // lights every PBR material
+        scene.background = hdr              // the skybox
+        scene.environmentIntensity = 0.4   // horror: keep it low
+        scene.backgroundIntensity = 0.5
+      }
+      catch (error) {
+        console.error(error)
+      }
+    })()
 
     const addBox = (
       name: string,
@@ -106,36 +134,74 @@ function createPlayground(container: HTMLDivElement): () => void {
       part.parent = sceneWorld
     }
 
+    const addMesh = (
+      name: string,
+      url: string,
+      position: [number, number, number],
+      size: [number, number, number] = [1, 1, 1],
+    ): void => {
+      const part = new MeshPart(name, url, { size })
+      part.position.set(position[0], position[1], position[2])
+      part.anchored = true
+      part.canCollide = false
+      part.parent = sceneWorld
+    }
+
     // Static arena: walls hide the edge of the play area behind the fog.
-    addBox("Ground", [30, 0.5, 30], [0, -0.25, 0], 0x343a30)
-    addBox("WallNorth", [30, 3, 0.5], [0, 1.5, -14.75], 0x3a3b34)
-    addBox("WallSouth", [30, 3, 0.5], [0, 1.5, 14.75], 0x3a3b34)
-    addBox("WallWest", [0.5, 3, 30], [-14.75, 1.5, 0], 0x3a3b34)
-    addBox("WallEast", [0.5, 3, 30], [14.75, 1.5, 0], 0x3a3b34)
+    // Muted horror palette: dark brown/ochre ground, near-black walls
+    /*
+    addBox("Ground", [30, 0.5, 30], [0, -0.25, 0], 0x1a1612)
+    addBox("WallNorth", [30, 3, 0.5], [0, 1.5, -14.75], 0x0d0c0a)
+    addBox("WallSouth", [30, 3, 0.5], [0, 1.5, 14.75], 0x0d0c0a)
+    addBox("WallWest", [0.5, 3, 30], [-14.75, 1.5, 0], 0x0d0c0a)
+    addBox("WallEast", [0.5, 3, 30], [14.75, 1.5, 0], 0x0d0c0a)
+    */
 
     // A low step exercises the controller's auto-step before the crates.
-    addBox("Step", [3, 0.3, 3], [3, 0.15, -4], 0x4b4436)
+    addBox("Ground", [30, 0.5, 30], [0, -10.5, 0], 0x1a1612)
+    addBox("Step", [3, 0.3, 3], [3, 0.15, -4], 0x2a2218)
 
-    addBox("CrateA", [1.2, 1.2, 1.2], [2, 0.6, 1], 0x6b543a, false)
-    addBox("CrateB", [1.2, 1.2, 1.2], [3.4, 0.6, 2.2], 0x6b543a, false)
-    addBox("CrateC", [1, 1, 1], [2.7, 1.7, 1.6], 0x7a5f40, false)
-    addBox("CrateD", [1.4, 0.8, 1], [-3, 0.4, 3], 0x554733, false)
-    addBox("CrateE", [1, 1.4, 1], [-4.2, 0.7, -1], 0x5f4c34, false)
-    addBox("Slab", [2, 0.4, 1.2], [0.6, 0.2, 5], 0x4f4a3c, false)
+    // Crates and props in muted browns/ochre - readable but not bright
+    addBox("CrateA", [1.2, 1.2, 1.2], [2, 0.6, 1], 0x3d2f1f, false)
+    addBox("CrateB", [1.2, 1.2, 1.2], [3.4, 0.6, 2.2], 0x3d2f1f, false)
+    addBox("CrateC", [1, 1, 1], [2.7, 1.7, 1.6], 0x4a3a26, true)
+    addBox("CrateD", [1.4, 0.8, 1], [-3, 0.4, 3], 0x2e2518, false)
+    addBox("CrateE", [1, 1.4, 1], [-4.2, 0.7, -1], 0x362b1c, false)
+    addBox("Slab", [2, 0.4, 1.2], [0.6, 0.2, 5], 0x2a2318, false)
 
-    addBarrel("BarrelA", [1, 1.2, 1], [-1.8, 0.6, -3], 0x8a5b35)
-    addBarrel("BarrelB", [0.9, 1, 0.9], [-1.2, 1.7, -3], 0x74452b)
+    addBarrel("BarrelA", [1, 1.2, 1], [-1.8, 0.6, -3], 0x3a2a15)
+    addBarrel("BarrelB", [0.9, 1, 0.9], [-1.2, 1.7, -3], 0x2d1f12)
 
-    const ambient = new Node3D("Ambient", new THREE.AmbientLight(0xb8c0c4, 0.55))
-    ambient.parent = sceneWorld
+    addMesh("TestMesh", meshUrl, [0, -10, 0])
 
-    const lamp = new Node3D("Lamp", new THREE.PointLight(0xffb35c, 16, 20))
-    lamp.position.set(0, 3.5, -2)
+    // Main practical light: sodium amber lamp - the primary warm source
+    const lamp = new PointLight("Lamp")
+    lamp.position.set(0, 5, 0)
+    lamp.brightness = 48
+    lamp.range = 2048 
+    lamp.color.set(0xffb35c)
+    lamp.shadows = true 
     lamp.parent = sceneWorld
 
-    const moon = new Node3D("Moon", new THREE.DirectionalLight(0x9fb4c4, 7))
+    // Weak cold moonlight as subtle rim/fill only - never a clean blue wash
+    const moon = new DirectionalLight("Moon")
     moon.position.set(6, 9, 5)
+    moon.brightness = 100
+    //moon.range = 40
+    //moon.angle = 120
+    moon.face = NormalId.Bottom
+    moon.color.set(0x3a3f4a) // desaturated cold tint
+    moon.shadows = true
     moon.parent = sceneWorld
+
+    // Wall-mounted amber light on north wall (forecourt)
+    const wallLight = new SurfaceLight("WallLight")
+    wallLight.brightness = 8
+    wallLight.range = 20
+    wallLight.angle = 100
+    wallLight.face = NormalId.Back
+    wallLight.color.set(0xffa650)
+    wallLight.parent = sceneWorld.findFirstChild("WallNorth") ?? sceneWorld
 
     const playerCamera = new PerspectiveCamera()
     playerCamera.parent = sceneWorld

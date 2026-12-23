@@ -1,13 +1,13 @@
 import * as THREE from "three";
-import { SceneTree } from "../core/SceneTree";
+import { World } from "../core/World";
 import { CollisionWorld } from "../collision/CollisionWorld";
-import { CameraNode } from "../nodes/CameraNode";
-import { Character } from "../nodes/Character";
-import { FollowTarget } from "../nodes/FollowTarget";
-import { LightNode } from "../nodes/LightNode";
-import { MeshNode } from "../nodes/MeshNode";
-import { Skybox } from "../nodes/Skybox";
-import { Spin } from "../nodes/Spin";
+import { CameraNode } from "../old_nodes/CameraNode";
+import { Character } from "../old_nodes/Character";
+import { FollowTarget } from "../old_nodes/FollowTarget";
+import { LightNode } from "../old_nodes/LightNode";
+import { MeshNode } from "../old_nodes/MeshNode";
+import { Skybox } from "../old_nodes/Skybox";
+import { Spin } from "../old_nodes/Spin";
 
 /** First-person eye height above the character origin. */
 const EYE_HEIGHT = 1.75;
@@ -18,7 +18,7 @@ const PLAYER_RADIUS = 0.35;
  * skybox, lights, a ground, static obstacles, a controllable character,
  * and a first-person camera that tracks the character.
  */
-export function buildTestLevel(tree: SceneTree): void {
+export function buildTestLevel(tree: World): void {
   const root = tree.root;
 
   root.addChild(

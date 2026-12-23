@@ -37,7 +37,6 @@ export class CharacterController extends Node3D<Three.Group> {
   private readonly eyeHeight: number
   private readonly moveSpeed: number
   private readonly sprintMultiplier: number
-  private readonly jumpSpeed: number
   private readonly radius: number
   private readonly height: number
   private readonly capsuleHalfHeight: number
@@ -56,7 +55,6 @@ export class CharacterController extends Node3D<Three.Group> {
   private readonly rayDirection: RAPIER.Vector = { x: 0, y: -1, z: 0 }
   private groundRay: RAPIER.Ray | null = null
 
-  private jumpHeld = false
   private state: CharacterState = "Idle"
   private previousState: CharacterState = "Idle"
   private environmentState: EnvironmentState = "InAir"
@@ -70,7 +68,6 @@ export class CharacterController extends Node3D<Three.Group> {
     this.eyeHeight = options.eyeHeight ?? 1.6
     this.moveSpeed = options.moveSpeed ?? 4.5
     this.sprintMultiplier = options.sprintMultiplier ?? 1.7
-    this.jumpSpeed = options.jumpSpeed ?? 5.5
     this.radius = options.radius ?? 0.35
     this.height = options.height ?? 1.8
     this.capsuleHalfHeight = Math.max(0.01, this.height / 2 - this.radius)
@@ -201,15 +198,6 @@ export class CharacterController extends Node3D<Three.Group> {
     body.linvel(this.velocity)
     this.velocity.x = directionX * speed
     this.velocity.z = directionZ * speed
-
-    const jump = this.input?.isDown("Space") ?? false
-    if (jump && !this.jumpHeld && this.environmentState === "OnGround") {
-      this.velocity.y = this.jumpSpeed
-      this.environmentState = "InAir"
-    } else if (this.environmentState === "OnGround" && this.velocity.y < 0) {
-      this.velocity.y = 0
-    }
-    this.jumpHeld = jump
 
     body.setLinvel(this.velocity, true)
   }

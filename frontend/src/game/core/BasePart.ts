@@ -55,8 +55,6 @@ export abstract class BasePart extends Node3D<Three.Object3D> {
 
   // Publics
 
-
-
   // Called by PhysicsWorld BEFORE world.step()
   public syncTransformToBody(): void {
     if (this.rebuild) this.rebuildBody()
@@ -64,7 +62,7 @@ export abstract class BasePart extends Node3D<Three.Object3D> {
 
     // Anchored (kinematic): scripts decide the position, Rapier follows
     this.worldPosition(this.tmpPos)
-    this.object.getWorldQuaternion(this.tmpQuat)
+    this.worldQuaternion(this.tmpQuat)
     this.body.setNextKinematicTranslation(this.tmpPos)
     this.body.setNextKinematicRotation(this.tmpQuat)
   }

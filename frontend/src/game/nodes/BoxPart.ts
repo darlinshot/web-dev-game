@@ -19,6 +19,8 @@ export class BoxPart extends BasePart {
 
     this.geometry = geometry
     this.material = material
+    this.object.castShadow = true
+    this.object.receiveShadow = true
     this.size.set(size[0], size[1], size[2])
     this.scale.copy(this.size)
     this.anchored = !anchored

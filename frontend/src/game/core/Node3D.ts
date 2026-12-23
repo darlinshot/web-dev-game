@@ -45,6 +45,8 @@ export class Node3D<Object3D extends Three.Object3D> extends Node {
   }
 
   // Protected
+  protected onEnter() {} // called upon entering a tree (parent-level only)
+
   protected firstValidParent(
     returnIf: typeof Node3D | typeof World | null | undefined,
   ): Node3D<Three.Object3D> | World | null {
@@ -84,6 +86,7 @@ export class Node3D<Object3D extends Three.Object3D> extends Node {
 
     if (parent instanceof World) {
       parent.scene.add(this.object)
+      this.onEnter()
       return
     }
 

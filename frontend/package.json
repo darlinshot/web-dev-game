@@ -23,8 +23,10 @@
     "vite": "^8.4.0"
   },
   "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/three": "^0.187.0",
+    "rapier": "^1.0.5",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7",
