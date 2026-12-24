@@ -54,6 +54,10 @@ export abstract class BasePart extends Node3D<Three.Object3D> {
   }
 
   // Publics
+  public setShadows(value: boolean): void {
+    this.object.castShadow = value
+    this.object.receiveShadow = value
+  }
 
   // Called by PhysicsWorld BEFORE world.step()
   public syncTransformToBody(): void {

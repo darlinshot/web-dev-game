@@ -12,7 +12,6 @@ export interface MeshPartOptions {
   density?: number
   friction?: number
 }
-
 /**
  * A BasePart whose visible object is a glTF/glb scene. Its Rapier collider is
  * generated from the loaded geometry, not from a placeholder primitive.
@@ -32,20 +31,22 @@ export class MeshPart extends BasePart {
   private loaded = false
   private disposed = false
 
-  constructor(name: string, url: string, options: MeshPartOptions = {}) {
+  constructor(name: string, url: string) {
     super(name, new Three.Group())
 
-    const size = options.size ?? [1, 1, 1]
+    const size = [1, 1, 1]
     this.size.set(size[0], size[1], size[2])
     this.scale.copy(this.size)
 
-    const anchored = options.anchored ?? false
+    const anchored = true
     this.anchored = !anchored
     this.anchored = anchored
 
-    this.collisionMode = options.collision ?? (anchored ? "trimesh" : "convex")
-    this.density = options.density ?? 1.2
-    this.friction = options.friction ?? 0.8
+    this.collisionMode = "trimesh" //options.collision ?? (anchored ? "trimesh" : "convex")
+    this.density = 1
+    this.friction = 0.8
+    this.object.castShadow = true
+    this.object.receiveShadow = true
     this.ready = this.load(url)
   }
 
@@ -71,7 +72,7 @@ export class MeshPart extends BasePart {
   }
 
   protected override createColliderDesc(): RAPIER.ColliderDesc {
-    const mode = this.anchored ? this.collisionMode : "convex"
+    const mode = this.collisionMode
     let desc: RAPIER.ColliderDesc | null = null
 
     if (mode === "trimesh" && this.vertices.length > 0 && this.indices.length > 0) {
@@ -92,6 +93,20 @@ export class MeshPart extends BasePart {
     super.onDestroy()
   }
 
+  // Override BasePart.setShadows to traverse the glTF scene and enable/disable
+  // shadows on every mesh component, rather than just the group-level property.
+  public override setShadows(value: boolean): void {
+    this.object.traverse((object) => {
+      if (object instanceof Three.Mesh) {
+        object.castShadow = value
+        object.receiveShadow = value
+      }
+    })
+    // Also set the group level for any direct access
+    this.object.castShadow = value
+    this.object.receiveShadow = value
+  }
+
   private async load(url: string): Promise<void> {
     try {
       const gltf = await new GLTFLoader().loadAsync(url)
@@ -103,6 +118,17 @@ export class MeshPart extends BasePart {
       }
 
       this.object.add(gltf.scene)
+
+      // Enable shadows on every mesh in the loaded glTF so the lamp/moon
+      // (which have castShadow=true) actually cast, and the floor/walls
+      // can receive them.
+      this.object.traverse((object) => {
+        if (object instanceof Three.Mesh) {
+          object.castShadow = true
+          object.receiveShadow = true
+        }
+      })
+
       this.collectResources(this.object)
       this.object.updateMatrixWorld(true)
       this.buildCollisionData()
@@ -129,7 +155,7 @@ export class MeshPart extends BasePart {
       if (!position) return
 
       relative.copy(inverse).multiply(object.matrixWorld)
-      const base = points.length// / 3
+      const base = points.length / 3
 
       for (let index = 0; index < position.count; index += 1) {
         vertex.fromBufferAttribute(position, index)
