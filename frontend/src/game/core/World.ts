@@ -3,6 +3,7 @@ import { Node } from "./Node"
 import type { Camera } from "./Camera"
 import { Input } from "./Input"
 import { Physics } from "./Physics"
+import { EffectComposer } from "three/examples/jsm/Addons.js"
 
 // Do not implement any kind of Options class
 // Keep every option editable by an outer
@@ -12,6 +13,7 @@ export class World extends Node {
     readonly scene: Three.Scene
     readonly container: HTMLElement
     readonly renderer: Three.WebGLRenderer
+    public composer: EffectComposer | null = null
 
     public paused: boolean = false
     public fixedDelta: number = 1/60
@@ -92,7 +94,11 @@ export class World extends Node {
             return
         }
 
-        this.renderer.render(this.scene, this.camera)
+        if (this.composer) {
+            this.composer.render()
+        } else {
+            this.renderer.render(this.scene, this.camera)
+        }
     }
 
     public override fixedUpdate(dt: number): void {
