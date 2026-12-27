@@ -8,8 +8,8 @@ import type { Connection } from "@/game/core/Signal"
 import { init } from "@/game/core/Physics"
 import { CharacterController } from "@/game/nodes/CharacterController"
 import { PerspectiveCamera } from "@/game/nodes/PerspectiveCamera"
-import { spawnBox, spawnCylinder, spawnMesh } from "@/game/modules/PartSpawner"
-import { spawnDirectionalLight, spawnPointLight } from "@/game/modules/LightSpawner"
+import { spawnMesh } from "@/game/modules/PartSpawner"
+import { spawnDirectionalLight, spawnSpotLight } from "@/game/modules/LightSpawner"
 import meshUrl from "@/assets/meshes/scene.glb?url"
 import skyUrl from "@/assets/textures/night_sky2.hdr?url"
 import { HDRLoader } from "three/examples/jsm/Addons.js"
@@ -18,9 +18,10 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { EffectComposer } from "three/examples/jsm/Addons.js"
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 
 const MOUSE_SENSITIVITY = 0.002
-const EYE_HEIGHT = 1.8
+const EYE_HEIGHT = 1.6
 
 let physicsReady: Promise<void> | null = null
 
@@ -75,27 +76,14 @@ function createPlayground(container: HTMLDivElement): () => void {
   try {
     const sceneWorld = new World("Game", container)
     world = sceneWorld
-
     
-
-    // Load sky texture as background (skybox/panorama)
-    /*
-    const loader = new THREE.TextureLoader()
-    loader.load(skyUrl, (texture) => {
-      texture.colorSpace = THREE.SRGBColorSpace
-      texture.mapping = THREE.EquirectangularReflectionMapping
-      sceneWorld.scene.background = texture
-    })
-      */
-    
-    // Horror night: dark fallback with tight fog that swallows the distance
-    sceneWorld.scene.fog = new THREE.Fog(0x0f0f0d, 8, 36)
+    sceneWorld.scene.fog = new THREE.Fog(0x5875a3, 4, 36)
 
     const renderer = sceneWorld.renderer
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))   // missing this = blurry on HiDPI screens
     renderer.setSize(container.clientWidth, container.clientHeight)
-    //renderer.toneMapping = THREE.ACESFilmicToneMapping             // or Three.AgXToneMapping
-    //renderer.toneMappingExposure = 1
+    renderer.toneMapping = THREE.ACESFilmicToneMapping             // or Three.AgXToneMapping
+    renderer.toneMappingExposure = 1
     renderer.shadowMap.enabled = true
     renderer.shadowMap.type = THREE.PCFShadowMap
 
@@ -106,44 +94,54 @@ function createPlayground(container: HTMLDivElement): () => void {
         hdr.mapping = THREE.EquirectangularReflectionMapping
         scene.environment = hdr             // lights every PBR material
         scene.background = hdr              // the skybox
-        scene.environmentIntensity = 0.8   // horror: keep it low
-        scene.backgroundIntensity = 0.5
+        scene.environmentIntensity = 0.4   // horror: keep it low
+        scene.backgroundIntensity = 5
       }
       catch (error) {
         console.error(error)
       }
     })()
 
-    // Sparse ground and props; the glb scene supplies the station detail.
-    spawnBox(sceneWorld, "Ground", [30, 0.5, 30], [0, -10.5, 0], 0x1a1612)
-    spawnBox(sceneWorld, "CrateA", [1.2, 1.2, 1.2], [2, 0.6, 1], 0x3d2f1f, false)
-    spawnBox(sceneWorld, "CrateB", [1.2, 1.2, 1.2], [3.4, 0.6, 2.2], 0x3d2f1f, false)
-    spawnCylinder(sceneWorld, "BarrelA", [1, 1.2, 1], [-1.8, 0.6, -3], 0x3a2a15)
+    spawnMesh(sceneWorld, "TestMesh", meshUrl, [0, 0, 0])
 
-    spawnMesh(sceneWorld, "TestMesh", meshUrl, [0, -10, 0])
-
-    // Ceiling lights: sodium amber practicals spaced across the station.
-    const ceilingPositions: [number, number][] = [
-      [-6, -6], [0, -6], [6, -6],
-      [-6, 6], [0, 6], [6, 6],
+    // Interior ceiling fixtures matching Blender's StoreLight_1..6_LightObj grid
+    // (Blender Z-up -> glTF Y-up: (x, y, z) -> (x, z, -y)). Placed just below
+    // the roof underside (y = 3.0) so the roof does not shadow its own lights.
+    const storeLightPositions: [number, number][] = [
+      [-5.5, -3.0], [-2.0, -3.0], [1.5, -3.0],
+      [-5.5, -9.0], [-2.0, -9.0], [1.5, -9.0],
     ]
-    ceilingPositions.forEach(([x, z], index) => {
-      const lamp = spawnPointLight(sceneWorld, `CeilingLamp${index + 1}`, [x, 5, z])
-      lamp.shadows = true
-      lamp.brightness = 20
-      lamp.range = 256
-      lamp.color.set(0xffb35c)
+    const STORE_LIGHT_HEIGHT = 2.88
+    const STORE_LIGHT_ENERGY = 60
+    /*
+    const hemiLight = new THREE.HemisphereLight(0xffffff, 0x444444, 2);
+    hemiLight.position.set(0, 2., 0);
+    scene.add(hemiLight);
+    */
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+    scene.add(ambientLight);
+
+
+    storeLightPositions.forEach(([x, z], index) => {
+      const lamp = spawnSpotLight(sceneWorld, `StoreLight_${index + 1}_LightObj`, [x, STORE_LIGHT_HEIGHT, z])
+      lamp.face = NormalId.Bottom
+      lamp.brightness = STORE_LIGHT_ENERGY / Math.PI
+      lamp.angle = 160 // wide cone approximating Blender's PI spread
+      lamp.range = 12
+      lamp.color.setRGB(1.0, 0.85, 0.7)
+      lamp.shadows = false
     })
 
+    // Low warm fill so ceiling and upper walls are not crushed to black under the roof.
+    scene.add(new THREE.AmbientLight(0xc9a47a, 0.25))
+
     // Weak cold moonlight as subtle rim/fill only - never a clean blue wash
-    const moon = spawnDirectionalLight(sceneWorld, "Moon", [6, 9, 5])
-    moon.brightness = 2
-    //moon.range = 40
-    //moon.angle = 120
+    const moon = spawnDirectionalLight(sceneWorld, "Moon", [0, 15, 0])
+    moon.brightness = 10
     moon.face = NormalId.Bottom
     moon.shadows = true
-    moon.color.set(0x3a3f4a) // desaturated cold tint
-    moon.shadows = true
+    moon.color.set(0x5875a3) // desaturated cold tint
+    moon.shadows = false
 
     const playerCamera = new PerspectiveCamera()
     playerCamera.parent = sceneWorld
@@ -151,7 +149,6 @@ function createPlayground(container: HTMLDivElement): () => void {
     playerCamera.camera.position.set(0, EYE_HEIGHT, 6)
 
     if (world.camera) {
-      console.log("Atempting to add AO")
       // 1. Initialize EffectComposer
       const composer = new EffectComposer(world.renderer);
 
@@ -159,13 +156,22 @@ function createPlayground(container: HTMLDivElement): () => void {
       const renderPass = new RenderPass(world.scene, world.camera);
       composer.addPass(renderPass);
 
+      const resolution = new THREE.Vector2(window.innerWidth, window.innerHeight);
+      const strength = 0.5;   // Intensity of the glow (default: 1)
+      const radius = 0.9;     // Spread of the glow, range [0, 1]
+      const threshold = 2; // Brightness cutoff; anything brighter than this glows
+
+      const bloomPass = new UnrealBloomPass(resolution, strength, radius, threshold);
+      composer.addPass(bloomPass);
+
+   
+
       // 3. Add GTAO pass
       const gtaoPass = new GTAOPass(world.scene, world.camera, window.innerWidth, window.innerHeight);
       gtaoPass.output = GTAOPass.OUTPUT.Default; // Composites AO with the rendered scene
-      gtaoPass.blendIntensity = 1.0;
+      gtaoPass.blendIntensity = 0.5;
 
       // Optional: Tune radius and distance to match your world scale
-      /*
       gtaoPass.updateGtaoMaterial({
         radius: 0.5,
         distanceExponent: 1.0,
@@ -173,8 +179,9 @@ function createPlayground(container: HTMLDivElement): () => void {
         scale: 1.0,
         samples: 16
       });
-      */
       composer.addPass(gtaoPass);
+
+
       const outputPass = new OutputPass();
       composer.addPass(outputPass);
 

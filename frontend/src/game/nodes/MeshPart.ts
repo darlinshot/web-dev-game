@@ -45,8 +45,7 @@ export class MeshPart extends BasePart {
     this.collisionMode = "trimesh" //options.collision ?? (anchored ? "trimesh" : "convex")
     this.density = 1
     this.friction = 0.8
-    this.object.castShadow = true
-    this.object.receiveShadow = true
+    this.setShadows(true)
     this.ready = this.load(url)
   }
 
