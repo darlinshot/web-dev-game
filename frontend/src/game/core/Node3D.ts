@@ -1,93 +1,100 @@
-import * as THREE from "three";
-import { Node } from "./Node";
+import { Node } from "./Node"
+import { World } from "./World"
+import * as Three from "three"
 
-/**
- * A Node that owns a THREE.Object3D and mirrors the node hierarchy into
- * Three's scene graph.
- *
- * Transform is delegated to Three.js (position/rotation/quaternion/scale)
- * so inherited transforms work without reimplementing matrix math.
- */
-export class Node3D extends Node {
-  /** The underlying Three object represented by this node. */
-  readonly object3d: THREE.Object3D;
+export class Node3D<Object3D extends Three.Object3D> extends Node {
+  protected readonly object: Object3D
 
-  constructor(name?: string, object3d: THREE.Object3D = new THREE.Group()) {
-    super(name);
-    this.object3d = object3d;
-    this.object3d.name = this.name;
-    // Back-reference lets raycasts / debug tools find the owning node.
-    this.object3d.userData.node = this;
+  constructor(name: string, object: Object3D) {
+    super(name)
+
+    this.object = object
+    this.object.name = this.name
+
+    this.object.userData.node = this
   }
 
-  /** Local position (Three-managed). */
-  get position(): THREE.Vector3 {
-    return this.object3d.position;
+  // getters/setters
+  get position(): Three.Vector3 {
+    return this.object.position
   }
 
-  /** Local Euler rotation (Three-managed). */
-  get rotation(): THREE.Euler {
-    return this.object3d.rotation;
+  get rotation(): Three.Euler {
+    return this.object.rotation
   }
 
-  /** Local quaternion (Three-managed). */
-  get quaternion(): THREE.Quaternion {
-    return this.object3d.quaternion;
+  get quaternion(): Three.Quaternion {
+    return this.object.quaternion
   }
 
-  /** Local scale (Three-managed). */
-  get scale(): THREE.Vector3 {
-    return this.object3d.scale;
+  get scale(): Three.Vector3 {
+    return this.object.scale
   }
 
-  /** Point this object at a world-space target. */
-  lookAt(target: THREE.Vector3): void {
-    this.object3d.lookAt(target);
+  // Public
+  public lookAt(target: Three.Vector3 = new Three.Vector3()): void {
+    this.object.lookAt(target)
   }
 
-  /**
-   * Copy the world position into `out` (or a new Vector3) and return it.
-   */
-  getWorldPosition(out: THREE.Vector3 = new THREE.Vector3()): THREE.Vector3 {
-    return this.object3d.getWorldPosition(out);
+  public worldPosition(worldPos: Three.Vector3 = new Three.Vector3()): Three.Vector3 {
+    return this.object.getWorldPosition(worldPos)
   }
 
-  /**
-   * When entering the tree, attach our Object3D to the nearest ancestor
-   * Node3D's Object3D. If there is no spatial ancestor, attach to the scene.
-   */
-  protected override onEnter(): void {
-    // Keep the Three-side name in sync with the node name (auto-rename may happen before enter).
-    this.object3d.name = this.name;
-    this.object3d.userData.node = this;
-
-    const parentObject = this._findParentObject3D();
-    if (parentObject) {
-      parentObject.add(this.object3d);
-    } else if (this.tree) {
-      this.tree.scene.add(this.object3d);
-    }
+  public worldQuaternion(worldQuat: Three.Quaternion = new Three.Quaternion): Three.Quaternion {
+    return this.object.getWorldQuaternion(worldQuat)
   }
 
-  /**
-   * On exit, detach from whatever Three parent we currently have so the
-   * Three graph stays consistent during reparenting/removal.
-   */
-  protected override onExit(): void {
-    this.object3d.removeFromParent();
-  }
+  // Protected
+  protected onEnter() {} // called upon entering a tree (parent-level only)
 
-  /**
-   * Walk up the node ancestors past non-spatial nodes until a Node3D is found.
-   */
-  private _findParentObject3D(): THREE.Object3D | null {
-    let current = this.parent;
-    while (current) {
-      if (current instanceof Node3D) {
-        return current.object3d;
+  protected firstValidParent(
+    returnIf: typeof Node3D | typeof World | null | undefined,
+  ): Node3D<Three.Object3D> | World | null {
+    let parent = this.parent
+
+    while (parent) {
+      if (returnIf === undefined) {
+        if (parent instanceof Node3D || parent instanceof World) {
+          return parent
+        }
+      } else if (returnIf === null) {
+        // Only a null ancestor satisfies this selection.
+      } else if (parent instanceof returnIf) {
+        return parent
       }
-      current = current.parent;
+
+      parent = parent.parent
     }
-    return null;
+
+    return null
   }
+
+  protected override onParentChanged(): void {
+    // Loop through to find first valid parent
+    // Cover situation:
+    // Parent hierarchy:
+    // World (Node) -> Environment (Node3D) -> Node3D
+    // World (Node) -> Node3D, Environment (Node3D)
+    // => Error: Class Node doesn't have object: THREE.Object3D
+
+    const parent = this.firstValidParent(undefined)
+
+    if (parent instanceof Node3D) {
+      parent.object.add(this.object)
+      return
+    }
+
+    if (parent instanceof World) {
+      parent.scene.add(this.object)
+      this.onEnter()
+      return
+    }
+
+    if (!parent) {
+      this.object.removeFromParent()
+      return
+    }
+  }
+
+  // destroy() already calls .removeFromParent(); no need to implement.
 }
