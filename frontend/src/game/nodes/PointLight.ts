@@ -5,6 +5,8 @@ import { Light } from "@/game/core/Light"
 export class PointLight extends Light<Three.PointLight> {
   constructor(name: string) {
     super(name, new Three.PointLight())
+    this.object.shadow.bias = -0.0001
+    this.object.shadow.normalBias = 0.02
   }
 
   get range(): number {

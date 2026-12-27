@@ -45,5 +45,6 @@ export function spawnMesh(
   const part = new MeshPart(name, url)
   part.position.set(position[0], position[1], position[2])
   part.parent = parent
+  part.setShadows(false)
   return part
 }

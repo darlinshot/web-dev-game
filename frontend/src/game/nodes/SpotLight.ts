@@ -17,6 +17,8 @@ export class SpotLight extends Light<Three.SpotLight> {
     // engine's node hierarchy while still following the parent part's rotation.
     this.object.add(this.target)
     this.applyFace()
+    this.object.shadow.bias = -0.0001
+    this.object.shadow.normalBias = 0.5
   }
 
   get angle(): number {

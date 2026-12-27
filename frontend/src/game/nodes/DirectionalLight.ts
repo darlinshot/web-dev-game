@@ -9,7 +9,7 @@ import { NormalId, normalIdDirection } from "@/game/core/NormalId"
  */
 export class DirectionalLight extends Light<Three.DirectionalLight> {
   private readonly target: Three.Object3D
-  private readonly direction = new Three.Vector3()
+  private readonly direction = new Three.Vector3(0, -1, 0)
   private faceValue: NormalId = NormalId.Front
 
   constructor(name: string) {
@@ -19,6 +19,8 @@ export class DirectionalLight extends Light<Three.DirectionalLight> {
     this.target.name = `${name}Target`
     this.object.add(this.target)
     this.applyFace()
+    this.object.shadow.bias = -0.0001
+    this.object.shadow.normalBias = 0.02 
   }
 
   get face(): NormalId {
@@ -41,7 +43,6 @@ export class DirectionalLight extends Light<Three.DirectionalLight> {
   }
 
   private applyFace(): void {
-    normalIdDirection(this.faceValue, this.direction)
     this.target.position.copy(this.direction)
   }
 }
