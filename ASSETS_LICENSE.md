@@ -17,6 +17,13 @@ This asset is redistributed under its original license. It may be shared, modifi
 
 Modifications: None
 
+### PSX Storage Shelves & Cardboard Boxs
+
+- **Author:** Drillimpact
+- **Source:** [Sketchfab – PSX Storage Shelves & Cardboard Boxs](https://sketchfab.com/3d-models/psx-storage-shelves-cardboard-boxs-07052162b960480898d451e9854b46e8)
+- **License:** Creative Commons Attribution (CC BY)
+- **License URL:** <https://creativecommons.org/licenses/by/4.0/>
+
 ## Original Assets
 
 Unless otherwise specified, original assets created for this project, including 3D models, textures, audio, and other artwork, are licensed under the **Creative Commons Attribution 4.0 International (CC BY 4.0)** license.
