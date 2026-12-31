@@ -6,7 +6,8 @@ import { World } from "@/game/core/World"
 import { NormalId } from "@/game/core/NormalId"
 import type { Connection } from "@/game/core/Signal"
 import { init } from "@/game/core/Physics"
-import { CharacterController } from "@/game/nodes/CharacterController"
+import { Character } from "@/game/modules/Character"
+//import { Character } from "@/game/modules/OldCharacterController"
 import { PerspectiveCamera } from "@/game/nodes/PerspectiveCamera"
 import { spawnMesh } from "@/game/modules/PartSpawner"
 import { spawnDirectionalLight, spawnSpotLight } from "@/game/modules/LightSpawner"
@@ -19,6 +20,7 @@ import { GTAOPass } from 'three/addons/postprocessing/GTAOPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { EffectComposer } from "three/examples/jsm/Addons.js"
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+//import { Input } from "@/game"
 
 const MOUSE_SENSITIVITY = 0.002
 const EYE_HEIGHT = 1.6
@@ -144,9 +146,7 @@ function createPlayground(container: HTMLDivElement): () => void {
     moon.shadows = false
 
     const playerCamera = new PerspectiveCamera()
-    playerCamera.parent = sceneWorld
     sceneWorld.camera = playerCamera
-    playerCamera.camera.position.set(0, EYE_HEIGHT, 6)
 
     if (world.camera) {
       // 1. Initialize EffectComposer
@@ -216,14 +216,37 @@ function createPlayground(container: HTMLDivElement): () => void {
       playerCamera.camera.rotation.set(playerCamera.pitch, playerCamera.yaw, 0)
     }) ?? null
 
-    const player = new CharacterController("Player", {
-      input: sceneWorld.input,
-      headingSource: () => playerCamera.yaw,
-      camera: playerCamera,
-      eyeHeight: EYE_HEIGHT,
-    })
-    player.position.set(0, 0, 6)
+    /*
+    const player = new Character("Player", sceneWorld.input, playerCamera)
+    player.position.set(0, 10, 6)
     player.parent = sceneWorld
+
+    // Follow the character: parenting makes the camera inherit the player's
+    // transform, so the mouse-look handler only ever touches local rotation.
+    // The player object origin is at the character's feet, so the camera sits
+    // EYE_HEIGHT above them.
+    playerCamera.parent = player
+    playerCamera.camera.position.set(0, EYE_HEIGHT, 0)
+      */
+
+    /*
+    const plr = new Character("Character")
+    plr.parent = sceneWorld
+    plr.camera = playerCamera
+    plr.input = new Input(container)
+    plr.position.set(0, 10, 0)
+      */
+
+    // New Character (dynamic body, feet-origin position, state-machine movement).
+    const player = new Character("Player", sceneWorld.input, playerCamera)
+    player.position.set(0, 10, 0) // feet position; the dynamic body falls natively
+    player.parent = sceneWorld
+
+    // Follow the character: parenting makes the camera inherit the player's
+    // transform, so the mouse-look handler only ever touches local rotation.
+    // The player object origin is at the feet, so the camera sits EYE_HEIGHT above them.
+    playerCamera.parent = player
+    playerCamera.camera.position.set(0, EYE_HEIGHT, 0)
 
     sceneWorld.renderer.domElement.style.display = "block"
     sceneWorld.renderer.domElement.style.width = "100%"
