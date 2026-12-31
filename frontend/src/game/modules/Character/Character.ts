@@ -1,8 +1,6 @@
 // World must be evaluated before Node3D to avoid the Physics -> BasePart -> Node3D -> World cycle.
 import { World } from "@/game/core/World"
 import { Node3D } from "@/game/core/Node3D"
-import type { Input } from "@/game/core/Input"
-import type { PerspectiveCamera } from "@/game/nodes/PerspectiveCamera"
 import RAPIER from "@dimforge/rapier3d-compat"
 import * as Three from "three"
 import { CharacterStateController } from "./CharacterStateController"
@@ -46,23 +44,11 @@ export class Character extends Node3D<Three.Group> {
     public stateController: CharacterStateController = new CharacterStateController(this)
     public envStateController: CharacterStateController = new CharacterStateController(this)
 
-    // Input handle (usually the owning World's input).
-    public input: Input | null = null
-
-    // First-person camera; its yaw steers the move direction.
-    public camera: PerspectiveCamera | null = null
-
     // Scratch velocity so move() allocates nothing on the hot path.
     private readonly velocity: RAPIER.Vector = { x: 0, y: 0, z: 0 }
 
-    constructor(
-        name: string = "Character",
-        input: Input | null = null,
-        camera: PerspectiveCamera | null = null,
-    ) {
+    constructor(name: string = "Character") {
         super(name, new Three.Group())
-        this.input = input
-        this.camera = camera
 
         // Default states.
         this.stateController.loadState(new Idle(this))
@@ -93,20 +79,8 @@ export class Character extends Node3D<Three.Group> {
         }
         this.envStateController.syncFlags()
 
-        // Translate input into the camera-relative move direction (yaw only, so
-        // looking up/down never moves the character vertically).
-        const input = this.input
-        if (input) {
-            const movement = input.getVector("KeyA", "KeyD", "KeyW", "KeyS")
-            const yaw = this.camera?.yaw ?? 0
-
-            // Rotate the input direction by the camera yaw:
-            // forward (W) follows the camera facing, right (D) its right side.
-            this.moveDirection.x = movement.x * Math.cos(yaw) - movement.y * Math.sin(yaw)
-            this.moveDirection.z = -movement.x * Math.sin(yaw) - movement.y * Math.cos(yaw)
-        }
-
         // Then let the best locomotion state act on the refreshed environment.
+        // Subclasses (e.g. PlayerCharacter) refresh moveDirection before this.
         const bestState = this.stateController.getBestState()
         bestState.enter(dt)
         console.log(bestState.name)
